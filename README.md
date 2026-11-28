@@ -247,3 +247,8 @@ expected, not a setup problem.
 * The ESP32 boards at .242 / .230 run a separate `wifi-motion` project. Don't wipe them.
 * Secrets to keep private (never committed; see `.gitignore`): flash backups,
   traffic captures, `~/.config/masterbuilt/token`, `~/.config/masterbuilt/ntfy_topic`.
+
+## License
+
+This repo (app, tools, docs): [MIT](LICENSE). The firmware in
+[freefall-710](https://github.com/jason4short/freefall-710) is GPL-3.0, as FreeFall is.
