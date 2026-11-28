@@ -32,7 +32,7 @@ PUB = os.environ.get("MOSQUITTO_PUB", "/opt/homebrew/bin/mosquitto_pub")
 NTFY = os.environ.get("NTFY_SERVER", "https://ntfy.sh")
 TOPIC_FILE = os.path.expanduser("~/.config/masterbuilt/ntfy_topic")
 
-OFFLINE_AFTER_S = 180     # offline this long before alerting
+OFFLINE_AFTER_S = 900     # offline this long, while cooking, before alerting (short drops aren't actionable)
 DOOR_OPEN_AFTER_S = 120   # door open while powered
 DROP_BELOW_F = 25         # this far under the setpoint (after reaching it)...
 DROP_AFTER_S = 300        # ...for this long
@@ -141,8 +141,9 @@ class Watcher:
         status = self.get("status")
         if status == "offline":
             self.offline_since = self.offline_since or now
-            if not self.offline_alerted and now - self.offline_since >= OFFLINE_AFTER_S:
-                notify("Smoker offline", "No contact for 3 minutes. It keeps cooking on its own; check its power and Wi-Fi.", "high", "warning")
+            # Only while it was last known to be on: an idle smoker dropping off Wi-Fi isn't news.
+            if not self.offline_alerted and now - self.offline_since >= OFFLINE_AFTER_S and self.get("power") == "true":
+                notify("Smoker offline", "No contact for 15 minutes while cooking. It keeps regulating on its own; check its power and Wi-Fi.", "high", "warning")
                 self.offline_alerted = True
         elif status == "online":
             if self.offline_alerted:

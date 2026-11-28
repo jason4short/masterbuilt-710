@@ -1,0 +1,1595 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>710 Panel Model</title>
+<style>
+:root{
+  --bg:#14161a; --panel:#1d2026; --panel2:#252931; --ink:#e6e8ec; --dim:#8b919c; --line:#343944;
+  --accent:#ff8a3d; --ok:#4cc38a; --warn:#f2c94c; --bad:#ff5d5d; --lcd:#0d1310; --seg-on:#9cf7c4; --seg-off:#16231c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 ui-sans-serif,-apple-system,"SF Pro Text",system-ui,sans-serif}
+h1{font-size:15px;margin:0}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:0 0 8px}
+header{display:flex;gap:16px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header .clock{font:600 14px ui-monospace,Menlo,monospace;color:var(--accent)}
+main{display:grid;grid-template-columns:minmax(330px,380px) minmax(300px,1fr) minmax(320px,1fr);gap:12px;padding:12px 16px}
+@media (max-width:1100px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}
+label{color:var(--dim)}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:5px 9px;cursor:pointer;font:inherit}
+button:hover{border-color:var(--accent)}
+button.on{background:var(--accent);color:#111;border-color:var(--accent)}
+input[type=range]{width:140px}
+input[type=number]{width:64px;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:3px}
+select{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:3px}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font:12px ui-monospace,Menlo,monospace}
+.kv b{color:var(--dim);font-weight:400}
+.pill{display:inline-block;padding:1px 7px;border-radius:99px;font:11px ui-monospace,Menlo,monospace;background:var(--panel2);border:1px solid var(--line)}
+.pill.ok{color:var(--ok);border-color:var(--ok)} .pill.bad{color:var(--bad);border-color:var(--bad)} .pill.warn{color:var(--warn);border-color:var(--warn)}
+/* device */
+.device{background:#0b0c0e;border-radius:16px;padding:16px;border:1px solid #2a2d33}
+.lcdwrap{background:var(--lcd);border-radius:8px;padding:10px;border:2px solid #000;transition:box-shadow .2s}
+.lcdwrap.lit{box-shadow:0 0 0 2px #2c5e45 inset, 0 0 18px #2c5e4566}
+svg .s{stroke:var(--seg-off);stroke-width:6;stroke-linecap:round}
+svg .s.on{stroke:var(--seg-on)}
+.lcdwrap:not(.lit) svg .s.on{stroke:#6fb08c}
+svg .ic{fill:var(--seg-off);font:600 13px ui-sans-serif,system-ui,sans-serif}
+svg .ic.on{fill:var(--seg-on)}
+svg .icS{stroke:var(--seg-off);fill:none;stroke-width:2.5;stroke-linecap:round}
+svg .icS.on{stroke:var(--seg-on)}
+svg .icF{fill:var(--seg-off)} svg .icF.on{fill:var(--seg-on)}
+.hw{display:flex;gap:18px;align-items:center;justify-content:center;margin-top:14px}
+.pad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:4px}
+.pad button{border-radius:50%;font-size:11px;padding:0;user-select:none;touch-action:none}
+.pad button.held{background:var(--accent);color:#111}
+.knob{width:96px;height:96px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4a4f59,#1c1f24);border:2px solid #000;position:relative;cursor:ns-resize;user-select:none}
+.knob::after{content:"";position:absolute;left:46px;top:6px;width:4px;height:22px;background:var(--accent);border-radius:2px;transform-origin:2px 42px;transform:rotate(var(--rot,0deg))}
+.leds{display:flex;gap:10px;justify-content:center;margin-top:10px;font-size:11px;color:var(--dim)}
+.led{display:inline-block;width:9px;height:9px;border-radius:50%;background:#333;margin-right:4px;vertical-align:-1px}
+.led.r{background:var(--bad);box-shadow:0 0 8px var(--bad)} .led.y{background:var(--warn);box-shadow:0 0 8px var(--warn)} .led.g{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+#log,#notes{height:220px;overflow:auto;background:#0f1114;border-radius:6px;padding:6px;font:11px/1.45 ui-monospace,Menlo,monospace;border:1px solid var(--line)}
+#log .ui{color:#9ecbff} #log .dev{color:#c7a6ff} #log .heat{color:var(--accent)} #log .warn{color:var(--bad)} #log .net{color:var(--warn)}
+#notes div{padding:2px 0;border-bottom:1px solid #1b1e23}
+.finding{border-top:1px solid var(--line);padding:8px 0}
+.finding:first-of-type{border-top:0}
+.finding .t{font-weight:600}
+.finding .d{color:var(--dim);margin:2px 0 4px}
+.finding code{font-size:11px;color:#c9d1d9}
+canvas{width:100%;height:150px;background:#0f1114;border-radius:6px;border:1px solid var(--line)}
+.small{font-size:11px;color:var(--dim)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Masterbuilt 710 · panel &amp; state model</h1>
+  <span class="clock" id="clock">--:--</span>
+  <div class="row">
+    <label>Sim speed</label>
+    <select id="speed"><option>1</option><option>10</option><option selected>30</option><option>60</option><option>300</option></select>
+    <button id="pause">Pause</button>
+    <button data-ff="60">+1 min</button><button data-ff="600">+10 min</button><button data-ff="3600">+1 h</button>
+    <button id="unplug" title="Mains cycle: reboot, boot animation, state lost">Unplug / replug</button>
+  </div>
+  <span class="small">UI timing (blink, 3 s hold, 10 s sleep, triple-press) runs at real time; physics, heater, cook timer and notifications run at sim speed.</span>
+</header>
+
+<main>
+<!-- ============ column 1: the device ============ -->
+<section>
+  <div class="card device">
+    <div class="lcdwrap" id="lcdwrap">
+      <svg id="lcd" viewBox="-8 -30 336 136" width="100%"></svg>
+    </div>
+    <div class="hw">
+      <div class="pad">
+        <span></span><button data-key="Probe" title="Up = Probe (key 0x04)">▲<br>Probe</button><span></span>
+        <button data-key="Temp" title="Left = Temp (0x01)">◀<br>Temp</button>
+        <button data-key="Enter" title="Center = Power/Enter (0x10). Hold 3 s = off">●<br>Power</button>
+        <button data-key="Timer" title="Right = Timer (0x02)">▶<br>Timer</button>
+        <span></span><button data-key="Connect" title="Down = Connect (0x08)">▼<br>Conn</button><span></span>
+      </div>
+      <div>
+        <div class="knob" id="knob" title="Scroll, drag, or [ and ] keys"></div>
+        <div class="row" style="justify-content:center">
+          <button id="ccw">−</button><button id="cw">+</button><button id="spin" title="10 fast detents">spin</button>
+        </div>
+      </div>
+    </div>
+    <div class="leds">
+      <span><i class="led" id="ledRelay"></i>relay</span>
+      <span><i class="led" id="ledBuzz"></i>buzzer</span>
+      <span><i class="led" id="ledBl"></i>backlight</span>
+      <span><i class="led" id="ledDiag"></i>diag</span>
+    </div>
+    <div class="small" style="text-align:center;margin-top:6px">Keys: arrows + Enter/Space (hold to hold) · knob: [ ] · faster turns take bigger steps</div>
+  </div>
+
+  <div class="card">
+    <h2>LCD buffer (16 bytes → HT1621)</h2>
+    <div class="mono" id="buf"></div>
+    <div class="small" id="lcdmode"></div>
+  </div>
+
+  <div class="card">
+    <h2>Icon map experiment</h2>
+    <div class="small">The glass has 10 icons (↻ TIME TEMP MP1–4, colon, heat, phone) and the firmware knows 10 icon bits (<code>electric_710::ICONS</code>) but lights none. Icon 9 = heat is confirmed from stock (<code>FUN_400dfca4(…, 9)</code>); the rest assume stock numbered them left to right, top to bottom. Remap a bit here if a lamp test on the real glass disagrees. The glass always decodes bits through this map; the firmware only <em>sets</em> them with the "Icons" fix on.</div>
+    <div id="iconmap" class="kv" style="margin-top:6px"></div>
+  </div>
+</section>
+
+<!-- ============ column 2: world + remote ============ -->
+<section>
+  <div class="card">
+    <h2>Chamber &amp; oven</h2>
+    <canvas id="chart" width="600" height="150"></canvas>
+    <div class="row"><label>Ambient</label><input type="range" id="ambient" min="-10" max="40" value="21"><span id="ambientV" class="mono"></span></div>
+    <div class="row"><label>Door</label><button id="door">Closed</button><label><input type="checkbox" id="lidEnable" checked> lid switch enabled (config)</label></div>
+    <div class="row"><label>Override chamber</label><input type="checkbox" id="ovr"><input type="range" id="ovrV" min="40" max="320" value="225"><span id="ovrVv" class="mono"></span></div>
+    <h2 style="margin-top:10px">Fault injection</h2>
+    <div class="row">
+      <button data-fault="unplug">Chamber sensor unplugged</button>
+      <button data-fault="stuck">Sensor stuck (fresh but frozen)</button>
+      <button data-fault="panel">Panel UART dead</button>
+      <button data-fault="element">Element dead</button>
+      <button id="glitch">2 s sensor glitch</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Probes</h2>
+    <div id="probes"></div>
+  </div>
+
+  <div class="card">
+    <h2>Remote (app / HTTP / MQTT → SERVER_DEVICE_STATE_UPDATE)</h2>
+    <div class="row"><button id="rOn">Power on</button><button id="rOff">Power off</button><span class="small">armed: <span id="armed"></span></span></div>
+    <div class="row"><label>Set temp °F</label><input type="number" id="rSet" value="225"><button id="rSetGo">Send</button><button id="rSetClr">Clear</button></div>
+    <div class="row"><label>Timer min</label><input type="number" id="rTim" value="90"><button id="rTimGo">Send</button><button id="rTimClr">Clear</button></div>
+    <div class="row"><label>Probe</label><select id="rPn"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option></select><label>target °F</label><input type="number" id="rPt" value="165"><button id="rPtGo">Send</button></div>
+    <div class="row"><label>Fan pause</label><button id="rPause">Toggle</button></div>
+    <div class="small" id="rMsg"></div>
+  </div>
+
+  <div class="card">
+    <h2>Network &amp; ntfy watcher</h2>
+    <div class="row"><label>Wi-Fi link</label><button id="wifi">Up</button><label>Broker</label><button id="broker">Up</button><span class="small">MQTT status: <span id="mqttStatus"></span></span></div>
+    <div class="small">The broker publishes the last will (<code>status=offline</code>) ~1.5× keepalive (90 s) after the link drops. <code>notify/ntfy_watch.py</code> rules are modelled below at sim time.</div>
+    <div id="notes" style="height:150px;margin-top:6px"></div>
+  </div>
+</section>
+
+<!-- ============ column 3: state + findings ============ -->
+<section>
+  <div class="card">
+    <h2>State</h2>
+    <div class="kv" id="state"></div>
+  </div>
+
+  <div class="card">
+    <h2>Fixes to try (off = firmware as built)</h2>
+    <div id="fixes"></div>
+  </div>
+
+  <div class="card">
+    <h2>State bugs found in the firmware</h2>
+    <div id="findings"></div>
+  </div>
+
+  <div class="card">
+    <h2>Event log</h2>
+    <div class="row"><button id="clearLog">Clear</button><label><input type="checkbox" id="logSensors"> log sensor ticks</label></div>
+    <div id="log"></div>
+  </div>
+</section>
+</main>
+
+<script>
+"use strict";
+/* =====================================================================
+   Port of freefall_800 (branch electric_710). Source references:
+     electric_710.rs   FONT, glyph, place, ICONS, boot_frame, Fire
+     ui.rs             temp/timer increments, set_temp_range, probe_editor_start
+     ui/gravity_800/state.rs    UI state machine
+     ui/gravity_800/render.rs   UIState -> Display
+     ui/gravity_800/display.rs  Display -> bytes, display_task (fire screen)
+     device_state.rs   device_state_task
+     heater.rs         HeaterLogic (PID, faults)
+     adc.rs            button press / hold / swallow, LOCAL_ARMED
+     diag_710.rs       triple-press diag mode, wake/asleep
+     notify/ntfy_watch.py  watcher rules
+   Temperatures are degrees C internally, as in the firmware.
+   ===================================================================== */
+
+// ---------- fixes (experiments) ----------
+const FIX = {
+  noFire:       {on:true, label:"No fire screen: the readout stays up while on, and no key press is swallowed to wake it"},
+  offDark:      {on:true, label:"Smoker off = LCD blank, backlight off (no embers screen)"},
+  knobSteps:    {on:true, label:"Knob steps 1 / 5 / 10° (≥150 ms / 55–149 ms / <55 ms between detents), snapped to the step"},
+  resumeOnPower:{on:true, label:"Power on (button or app) starts heating at the last setpoint (225 °F out of the box)"},
+  chamberShowSet:{on:true, label:"Chamber page alternates reading (5 s, TEMP steady) and setpoint (2 s, TEMP blinking), or OFF when none is set"},
+  rememberTemp: {on:true, label:"Remember the last setpoint; Temp with no setpoint resumes it (survives power off and unplug)"},
+  knobDirectSet:{on:true, label:"Knob sets the chamber temp directly: saves 2 s after the last turn (Power/Temp save now); Temp key only peeks at the setpoint"},
+  knobSetsTemp: {on:true, label:"Knob in idle opens the Temp editor (at setpoint, or 225 °F) instead of flipping pages; Center confirms"},
+  waitForSet:   {on:true, label:"Powered on with no setpoint: no auto-cycle, readout holds until a temperature is set"},
+  risingFire:   {on:true, label:"High fire = flame pieces rising from a lit base, one segment per frame, most burning out before the top"},
+  shapeFire:    {on:false, label:"High fire = drawn flame shapes per digit (teardrop, tall, leaning, thin), each changing on its own timing"},
+  smolderSparks:{on:true, label:"Smolder = ember bed on the bottom bars with single sparks rising one segment at a time"},
+  sparseFire:   {on:true, label:"Sparser flames: segment chance falls with height, horizontal bars mostly dark"},
+  fireRule:     {on:true, label:"Fire rule: high = relay on; smolder = relay off and chamber > 110 °F; otherwise no fire (readout stays)"},
+  skipAnim:     {on:true, label:"Any key or knob turn skips the boot / power-on animation (that press does nothing else)"},
+  bootFire:     {on:true, label:"Plug-in boot uses the same fire sequence (fire 5 s, '710' 2 s, fire 3 s), then dark"},
+  powerOnFire:  {on:true, label:"Power-on ceremony uses rising fire: fire 5 s, '710' 2 s, fire 3 s, then the readout"},
+  powerOnShow:  {on:true, label:"Power-on ceremony: heat rises, drains, 'ON', beep (~2.7 s), from button or app"},
+  powerOneTap:  {on:true, label:"Power button acts like the app's power-on: one press from off powers on (no wake-only swallow)"},
+  wakeOnAlarm:  {on:false, label:"Alarms, errors and faults keep the display awake (no fire screen over them)"},
+  doorOnLcd:    {on:true, label:"Door open shows DOOR (steady) instead of the readout; back to the readout when it closes"},
+  faultOnLcd:   {on:true, label:"Heater faults blink in place of the readout until power off: OVER TEMP · OVEN SENS ERR · NO HEAT"},
+  editorAlarmCheck:{on:true, label:"Probe/timer alarms still fire while an editor is open"},
+  editorAlarms: {on:false, label:"Editors time out after 15 s and alarms still fire while an editor is open"},
+  knobSwallow:  {on:false, label:"First knob detent while asleep only wakes the display"},
+  clampRange:   {on:true, label:"Setpoint editor and remote limited to 100–275 °F (what the heater obeys)"},
+  tempIsChamber:{on:true, label:"Temp key on a probe page returns to the chamber reading (on the chamber page it opens the setpoint editor)"},
+  stickyProbe:  {on:true, label:"A probe page whose probe has a target stays up (no timeout, no fire screen) until you leave it"},
+  probeRange:   {on:true, label:"Probe targets limited to 100–210 °F, so OFF sits just below 100"},
+  probeOff:     {on:true, label:"Probe target editor: turning below the lowest temp shows ' OFF'; saving OFF clears the target"},
+  probeShowTarget:{on:true, label:"Probe page alternates current temp (5 s, MPn steady) and target (2 s, MPn blinking)"},
+  timerFlow:    {on:true, label:"Timer: Right shows the timer page (remaining or ' OFF'); knob edits in 1/5/15 min steps, saves 5 s after the last turn; below 0:01 = OFF; page sticky while running"},
+  probeSaveTimeout:{on:true, label:"Probe target editor saves after 5 s without a knob turn (or on Probe press)"},
+  probeCycle:   {on:true, label:"Probe key views probes: first plugged, then 1→2→3→4→1; unplugged shows ' -- '; knob edits the shown probe's target; Probe in the editor saves and stays on that probe; back to Temp after 10 s"},
+  ackNotClear:  {on:true, label:"Any key except Power, or a knob detent, silences an alarm and does nothing else; Power never touches alarms; timer and probe target are kept (probe re-arms 5 °F under target)"},
+  chamberOff:   {on:true, label:"Chamber knob below 100 °F shows ' OFF'; saving it clears the setpoint (heating stops)"},
+  holdSequence: {on:true, label:"Holding Power shows HOLD → FOR → OFF (1 s each), then turns off; let go to cancel"},
+  ignoreShortDrops:{on:true, label:"Phone icon ignores dropouts under 5 min (stays steady); blinks only after 5 min disconnected"},
+  connectKey:   {on:true, label:"Connect key works like Power: tap = HOLD; holding shows HOLD → TO → PAIR, then the 5 min BLE setup window opens (phone icon fast-blinks)"},
+  holdHint:     {on:true, label:"Tapping Power while on (no alarm) flashes 'HOLD' for 1 s: hold to turn off"},
+  noPause:      {on:true, label:"Center tap no longer toggles 'fan pause' (710 has no fan; P -- hid the temp)"},
+  zeroTimer:    {on:false, label:"Confirming a 0:00 timer clears it instead of alarming at once"},
+  noDiag:       {on:true, label:"Triple-press diag mode removed"},
+  sensorDebounce:{on:true, label:"Missing chamber reading must last 5 s before SensorLost latches"},
+  probeHold:    {on:true, label:"Probe target survives a probe dropout shorter than 10 s"},
+  icons:        {on:true, label:"Light icons from the icon map (temp/time/probe pages, colon, door)"},
+  watcherQuiet: {on:true, label:"Watcher: offline alert only while powered on, after 15 min (no 3 AM pings)"},
+};
+
+// ---------- clocks ----------
+let simMs = 0;                 // HalInstant / embassy Instant for physics, heater, timers
+const realNow = () => performance.now();
+let speed = 30, paused = false;
+const SIM_START_TOD = 18 * 3600; // sim starts at 18:00
+
+// ---------- config (device_config defaults for 710) ----------
+const CFG = { tempUnit: "F", autoCycle: false, lidSwitch: true }; // autoCycle off by decision (firmware default is true)
+
+// ---------- units (thermistor.rs / ui.rs) ----------
+const cToF = c => c * 1.8 + 32, fToC = f => (f - 32) / 1.8;
+const cToUnit = (c, u) => u === "F" ? cToF(c) : c;
+const unitToC = (v, u) => u === "F" ? fToC(v) : v;
+function setTempRange(u) {
+  if (FIX.clampRange.on) return u === "F" ? [100, 275] : [38, 135];
+  return u === "F" ? [32, 800] : [0, 426];
+}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function setTempToUnit(c, u) { const [lo, hi] = setTempRange(u); return clamp(Math.round(cToUnit(c, u)), lo, hi); }
+function stepSetTemp(v, step, u, range) { const [lo, hi] = range || setTempRange(u); return clamp(v + step, lo, hi); }
+// Probe targets: 100–210 °F (38–99 °C) with the fix, else the setpoint range.
+function probeRange(u) { return FIX.probeRange.on ? (u === "F" ? [100, 210] : [38, 99]) : setTempRange(u); }
+function tempIncrement(ev) {
+  const ms = ev.interval;
+  const s = ms >= 300 ? 1 : ms >= 150 ? 2 : ms >= 90 ? 5 : ms >= 55 ? 10 : ms >= 30 ? 20 : ms >= 15 ? 50 : 100;
+  return ev.dir === "Up" ? s : -s;
+}
+// One knob detent applied to a setpoint value: firmware steps, or 1/5/10 snapped (fix).
+function knobTemp(v, ev, u, range) {
+  if (!FIX.knobSteps.on) return stepSetTemp(v, tempIncrement(ev), u, range);
+  const ms = ev.interval, step = ms >= 150 ? 1 : ms >= 55 ? 5 : 10;
+  const next = ev.dir === "Up" ? Math.floor(v / step) * step + step : Math.ceil(v / step) * step - step;
+  return stepSetTemp(next, 0, u, range);
+}
+function timerIncrementMin(ms) {
+  return ms >= 300 ? 1 : ms >= 150 ? 2 : ms >= 90 ? 5 : ms >= 55 ? 10 : ms >= 30 ? 20 : ms >= 15 ? 30 : 60;
+}
+function probeEditorStart(ds, p, u) {
+  const t = ds.probe_set_temp[p] ?? ds.probe_temp[p];
+  const v = t != null ? setTempToUnit(t, u) : (u === "F" ? 100 : 40);
+  return stepSetTemp(v, 0, u, probeRange(u));
+}
+
+// ---------- electric_710.rs: font, cells, icons ----------
+const FONT = [0x8db1,0x0c00,0xa995,0xad85,0x2c24,0xa5a5,0xa5b5,0x8c80,0xadb5,0xada5,
+  0xacb4,0x2535,0x81b1,0x2d15,0xa1b5,0xa0b4,0xa5b1,0x2c34,0x1008,0x4d01,
+  0x4234,0x0131,0x4c70,0x0e70,0x8db1,0xa8b4,0xaca4,0xaab4,0xa5a5,0x9088,
+  0x0d31,0x0e40,0x0e32,0x4242,0x3824,0xc183,0xffff,0x2004,0xffff,0x0000];
+function glyph(ch) {
+  if (ch >= "0" && ch <= "9") return FONT[ch.charCodeAt(0) - 48];
+  const u = ch.toUpperCase();
+  if (u >= "A" && u <= "Z") return FONT[10 + u.charCodeAt(0) - 65];
+  if (ch === "-") return FONT[37];
+  if (ch === " ") return 0;
+  return null;
+}
+function place(buf, cell, g) { if (cell < 4) { buf[4 + 2 * cell] |= g & 0xff; buf[5 + 2 * cell] |= (g >> 8) & 0xff; } }
+const ICONS = [[13,0x80],[13,0x40],[13,0x20],[13,0x10],[12,0x01],[12,0x02],[12,0x04],[12,0x08],[12,0x20],[12,0x10]];
+const SEG = {A1:0x0080,A2:0x8000,B:0x0800,C:0x0400,D1:0x0001,D2:0x0100,E:0x0010,F:0x0020,G1:0x0004,G2:0x2000,H:0x0040,I:0x0008,J:0x4000,K:0x0002,L:0x1000,M:0x0200};
+const PERIMETER = [[0,"A1"],[0,"A2"],[1,"A1"],[1,"A2"],[2,"A1"],[2,"A2"],[3,"A1"],[3,"A2"],[3,"B"],[3,"C"],
+  [3,"D2"],[3,"D1"],[2,"D2"],[2,"D1"],[1,"D2"],[1,"D1"],[0,"D2"],[0,"D1"],[0,"E"],[0,"F"]].map(([c,s]) => [c, SEG[s]]);
+// Rising paths through all five levels: bottom bar, lower segment, middle bar, upper segment, top bar.
+const RISE_PATHS = [
+  [SEG.D1, SEG.E, SEG.G1, SEG.F, SEG.A1], [SEG.D1, SEG.K, SEG.G1, SEG.H, SEG.A1], [SEG.D1, SEG.L, SEG.G1, SEG.I, SEG.A1],
+  [SEG.D2, SEG.L, SEG.G2, SEG.I, SEG.A2], [SEG.D2, SEG.M, SEG.G2, SEG.J, SEG.A2], [SEG.D2, SEG.C, SEG.G2, SEG.B, SEG.A2]];
+// Sixth level: the icon above each half of each cell (left half, right half).
+const ICON_ABOVE = [["cycle", "time"], ["temp", "probe1"], ["probe2", "probe2"], ["probe3", "probe4"]];
+function placeIconAbove(buf, cell, topSeg) {
+  const k = iconMap.indexOf(ICON_ABOVE[cell][topSeg === SEG.A1 ? 0 : 1]);
+  if (k >= 0) buf[ICONS[k][0]] |= ICONS[k][1];
+}
+function placeFlame(buf, f) {
+  if (f.step < f.path.length) place(buf, f.cell, f.path[f.step]);
+  else placeIconAbove(buf, f.cell, f.path[f.path.length - 1]);
+}
+const RISE = [SEG.D1|SEG.D2, SEG.E|SEG.C|SEG.K|SEG.L|SEG.M, SEG.G1|SEG.G2, SEG.F|SEG.B|SEG.H|SEG.I|SEG.J, SEG.A1|SEG.A2];
+
+function bootFrame(n) {
+  const buf = new Uint8Array(16);
+  const fill = rows => { const g = rows.reduce((a, r) => a | r, 0); for (let c = 0; c < 4; c++) place(buf, c, g); };
+  const comet = PERIMETER.length * 2;
+  if (n < comet) {
+    for (let k = 0; k < Math.min(4, n + 1); k++) { const [c, s] = PERIMETER[(n - k) % PERIMETER.length]; place(buf, c, s); }
+    return [buf, 35];
+  }
+  n -= comet;
+  if (n < RISE.length) {
+    fill(RISE.slice(0, n + 1));
+    if (n === RISE.length - 1) { for (const [b, m] of ICONS) buf[b] |= m; return [buf, 700]; }
+    return [buf, 110];
+  }
+  n -= RISE.length;
+  if (n < RISE.length) { fill(RISE.slice(0, RISE.length - 1 - n)); return [buf, 70]; }
+  if (n - RISE.length === 0) { [[1,"7"],[2,"1"],[3,"0"]].forEach(([c, ch]) => place(buf, c, glyph(ch))); return [buf, 1000]; }
+  return null;
+}
+
+class Fire {
+  constructor(seed) { this.rng = (seed | 1) >>> 0; this.h = [10, 10, 10, 10]; }
+  next() { let x = this.rng; x = (x ^ (x << 13)) >>> 0; x = (x ^ (x >>> 17)) >>> 0; x = (x ^ (x << 5)) >>> 0; this.rng = x; return x; }
+  range(lo, hi) { return lo + (this.next() % (hi - lo + 1)); }
+  frame(level) {
+    const [target, spread] = level === "High" ? [40, 10] : level === "Low" ? [22, 8] : [6, 5];
+    const buf = new Uint8Array(16), old = this.h.slice();
+    for (let c = 0; c < 4; c++) {
+      const l = old[Math.max(0, c - 1)], r = old[Math.min(3, c + 1)];
+      const goal = target + this.range(-spread, spread);
+      let h = old[c] + Math.trunc((goal - old[c]) / 3) + Math.trunc((l + r - 2 * old[c]) / 6) + this.range(-4, 4);
+      h = clamp(h, 0, 50); this.h[c] = h;
+      const full = Math.trunc(h / 10);
+      let g = RISE.slice(0, Math.min(full, 5)).reduce((a, x) => a | x, 0);
+      if (full < 5) { const frac = h % 10, row = RISE[full]; for (let b = 0; b < 16; b++) { const m = 1 << b; if (row & m && this.next() % 10 < frac) g |= m; } }
+      place(buf, c, g);
+    }
+    return buf;
+  }
+  // KEEPER: the user's favorite fire effort (2026-11-28). Not used as an idle screen
+  // (the glass can't carry it), saved for future startup animations.
+  // Rising fire (fix): a lit base, and flame pieces that spawn at the bottom of each
+  // cell and climb lower -> upper -> top bar every frame, burning out on the way.
+  risingFire() {
+    const PATHS = RISE_PATHS;
+    this.flames ??= [];
+    for (let c = 0; c < 4; c++)                       // ~1 new piece per cell every ~2 frames
+      if (this.next() % 100 < 45) {
+        const r = this.next() % 100;
+        const life = r < 12 ? 6 : r < 35 ? 5 : r < 65 ? 4 : 3;   // a few lick the icon row, most burn out lower
+        this.flames.push({ cell: c, path: PATHS[this.next() % PATHS.length], step: 0, life });
+      }
+    const buf = new Uint8Array(16);
+    for (let c = 0; c < 4; c++) place(buf, c, (this.next() % 100 < 70 ? SEG.D1 : 0) | (this.next() % 100 < 70 ? SEG.D2 : 0));
+    this.flames = this.flames.filter(f => { placeFlame(buf, f); f.step++; return f.step < f.life; });
+    return buf;
+  }
+  // Shape flames (fix): each cell shows a drawn flame (K+M make a ^ tip) and swaps
+  // shapes on its own random timing, so cells don't flicker in lockstep.
+  shapeFlames() {
+    const S = SEG, base = S.D1 | S.D2;
+    const SHAPES = [
+      base | S.E | S.C | S.K | S.M,                 // teardrop
+      base | S.E | S.C | S.K | S.M | S.I,           // tall, tongue up the middle
+      base | S.E | S.K | S.L | S.H,                 // leaning left
+      base | S.C | S.M | S.L | S.J,                 // leaning right
+      base | S.K | S.M | S.I,                       // narrow with tongue
+      base | S.L | S.I,                             // thin column
+    ];
+    this.cells ??= [0, 1, 2, 3].map(() => ({ shape: this.next() % SHAPES.length, hold: 0 }));
+    const buf = new Uint8Array(16);
+    this.cells.forEach((c, i) => {
+      if (--c.hold <= 0) {                           // pick a new shape, not the same one
+        let n; do { n = this.next() % SHAPES.length; } while (n === c.shape);
+        c.shape = n; c.hold = 1 + this.next() % 3;    // hold 1-3 frames (120-360 ms)
+      }
+      place(buf, i, SHAPES[c.shape]);
+    });
+    return buf;
+  }
+  // Smolder (fix): ember bed on the bottom bars, plus single sparks that rise one
+  // segment at a time up a column (lower -> upper -> top bar) and vanish.
+  smolder() {
+    const PATHS = RISE_PATHS;
+    this.sparks ??= [];
+    this.tick = (this.tick || 0) + 1;
+    // Spawn: about one new spark every ~1 s across the glass, at most 3 in flight.
+    if (this.sparks.length < 3 && this.next() % 100 < 12)
+      this.sparks.push({ cell: this.next() % 4, path: PATHS[this.next() % PATHS.length], step: 0, age: 0 });
+    const buf = new Uint8Array(16);
+    for (let c = 0; c < 4; c++) {
+      let g = 0;
+      if (this.next() % 100 < 75) g |= SEG.D1;          // embers glow and flicker
+      if (this.next() % 100 < 75) g |= SEG.D2;
+      if (this.next() % 100 < 6) g |= [SEG.E, SEG.C, SEG.K, SEG.M, SEG.L][this.next() % 5]; // a lick of flame
+      place(buf, c, g);
+    }
+    this.sparks = this.sparks.filter(sp => {
+      placeFlame(buf, sp);
+      if (++sp.age % 3 === 0) sp.step++;                 // ~360 ms per level
+      return sp.step <= sp.path.length;                  // last level = the icon above
+    });
+    return buf;
+  }
+  // Sparser flames (fix): same height dynamics, but each segment in a lit row only
+  // shows with a chance that falls off with height; horizontal bars mostly dark.
+  frameSparse(level) {
+    const [target, spread] = level === "High" ? [34, 9] : level === "Low" ? [16, 6] : [6, 5];
+    const ROW_P = [0.85, 0.65, 0.12, 0.45, 0.08]; // bottom, lower verticals, middle bar, upper verticals, top bar
+    const buf = new Uint8Array(16), old = this.h.slice();
+    for (let c = 0; c < 4; c++) {
+      const l = old[Math.max(0, c - 1)], r = old[Math.min(3, c + 1)];
+      const goal = target + this.range(-spread, spread);
+      let h = old[c] + Math.trunc((goal - old[c]) / 3) + Math.trunc((l + r - 2 * old[c]) / 6) + this.range(-4, 4);
+      h = clamp(h, 0, 50); this.h[c] = h;
+      const full = Math.trunc(h / 10), frac = h % 10;
+      let g = 0;
+      for (let row = 0; row < 5 && row <= full; row++) {
+        const p = ROW_P[row] * (row < full ? 1 : frac / 10);
+        for (let b = 0; b < 16; b++) { const m = 1 << b; if (RISE[row] & m && this.next() % 100 < p * 100) g |= m; }
+      }
+      place(buf, c, g);
+    }
+    return buf;
+  }
+}
+
+// ---------- DeviceState (device_state.rs) ----------
+function idleDevice() {
+  return { power_on:false, set_temp:null, timer:null, probe_set_temp:[null,null,null,null],
+    lid_state:"Closed", fan_pause:false, current_temp:null, thermocouple_temp:null,
+    probe_temp:[null,null,null,null], fan_speed:0 };
+}
+const copyDev = d => ({ ...d, timer: d.timer ? [...d.timer] : null, probe_set_temp: [...d.probe_set_temp], probe_temp: [...d.probe_temp] });
+let dev = idleDevice();
+// Last setpoint used (firmware: keep in NVS so it survives an unplug). Survives power off and unplug here.
+let lastSetTemp = fToC(225); // NVS default: 225 °F until a cook sets something else
+let probeDropSince = [null, null, null, null]; // for FIX.probeHold
+
+function devHandle(u) {
+  // u: {src:'ui'|'server'|'sensor', kind, ...}
+  switch (u.kind) {
+    case "thermo": dev.thermocouple_temp = u.temp; dev.current_temp = u.temp; break; // feedback = chamber only
+    case "probes":
+      u.temps.forEach((t, p) => {
+        dev.probe_temp[p] = t;
+        if (t == null) {
+          if (FIX.probeHold.on) {
+            probeDropSince[p] ??= simMs;
+            if (simMs - probeDropSince[p] >= 10000) dev.probe_set_temp[p] = null;
+          } else dev.probe_set_temp[p] = null;
+        } else probeDropSince[p] = null;
+      });
+      break;
+    case "lid": dev.lid_state = u.state; break;
+    case "fan": dev.fan_speed = u.speed; break;
+    case "Power":
+      if (!u.on && dev.power_on) {
+        dev.timer = null; dev.probe_set_temp = [null,null,null,null]; dev.set_temp = null; dev.fan_pause = false;
+        log("dev", `${u.src} power off: history, timer, setpoints cleared`);
+      } else if (u.on && !dev.power_on) {
+        log("dev", `${u.src} power on`);
+        if (FIX.resumeOnPower.on && lastSetTemp != null) { dev.set_temp = lastSetTemp; log("dev", `resume last setpoint ${fmtT(lastSetTemp)}`); }
+      }
+      dev.power_on = u.on; break;
+    case "SetTemp":
+      if (u.temp == null || dev.power_on) { dev.set_temp = u.temp; if (u.temp != null) lastSetTemp = u.temp; log("dev", `${u.src} set_temp = ${fmtT(u.temp)}`); }
+      else log("dev", `${u.src} set_temp ignored (power off)`);
+      break;
+    case "SetTime":
+      if (u.dur != null) {
+        if (dev.power_on && (!dev.timer || u.instant > dev.timer[1])) { dev.timer = [u.dur, u.instant]; log("dev", `${u.src} timer = ${fmtDur(u.dur)}`); }
+      } else if (dev.timer && dev.timer[1] === u.instant) { dev.timer = null; log("dev", `${u.src} timer cleared`); }
+      break;
+    case "SetProbeTemp":
+      if (u.temp == null || dev.power_on) { dev.probe_set_temp[u.probe] = u.temp; log("dev", `${u.src} probe ${u.probe + 1} target = ${fmtT(u.temp)}`); }
+      break;
+    case "TogglePause": dev.fan_pause = !dev.fan_pause; log("dev", `fan_pause = ${dev.fan_pause}`); break;
+    case "FanPause": dev.fan_pause = u.pause; break;
+  }
+}
+
+// Channel plumbing: UI sends are queued, device task handles them, then broadcasts.
+const devQueue = [];
+function sendDev(u) { devQueue.push(u); }
+function pump() {
+  let guard = 0;
+  while (devQueue.length && guard++ < 50) { devHandle(devQueue.shift()); uiDevChanged(copyDev(dev)); }
+}
+function sensorEvent(u) { devHandle({ src: "sensor", ...u }); uiDevChanged(copyDev(dev)); pump(); }
+
+// ---------- buzzer ----------
+const buzzer = { mode: "off", until: 0 };
+const buzz = {
+  set(on) { buzzer.mode = on ? "on" : "off"; },
+  once(ms) { buzzer.mode = "once"; buzzer.until = realNow() + ms; },
+  cont() { buzzer.mode = "cont"; },
+};
+function buzzerOn() {
+  if (buzzer.mode === "cont") return Math.floor(realNow() / 500) % 2 === 0;
+  if (buzzer.mode === "once") { if (realNow() < buzzer.until) return true; buzzer.mode = "off"; }
+  return buzzer.mode === "on";
+}
+
+// ---------- UI state machine (ui/gravity_800/state.rs) ----------
+const ui = {
+  power: "Off", on: "Idle", idle: "Temp", dev: idleDevice(),
+  setTempCur: 0, setTimerCur: 0, setProbeCur: 0,
+  timerAlarm: false, probeAlarm: [false,false,false,false], tempUnit: "C",
+  // per-state locals the Rust keeps on the stack
+  ack: { timerStart: null, probe: [false,false,false,false] }, // acknowledged (silenced) alarms
+  _idleChange: 0, _enterStart: null, _editUnit: "F", _editSince: 0, _prevMode: "", _prevPower: "Off",
+};
+const probeOf = s => s && s[0] === "P" ? +s.slice(1) : null;      // idle "P0".."P3"
+const editProbeOf = s => s && s.startsWith("SP") ? +s.slice(2) : null;
+
+function nextIdle(idle, ds, dir) {
+  const has = ds.probe_temp.map(p => p != null);
+  const first = has.indexOf(true), last = has.lastIndexOf(true);
+  const p = probeOf(idle);
+  if (dir === "Up") {
+    if (idle === "Timer") return "Temp";
+    if (idle === "Temp") return first >= 0 ? "P" + first : ds.timer ? "Timer" : "Temp";
+    const n = has.findIndex((h, i) => h && i > p);
+    return n >= 0 ? "P" + n : ds.timer ? "Timer" : "Temp";
+  } else {
+    if (idle === "Timer") return last >= 0 ? "P" + last : "Temp";
+    if (idle === "Temp") return ds.timer ? "Timer" : last >= 0 ? "P" + last : "Temp";
+    for (let i = p - 1; i >= 0; i--) if (has[i]) return "P" + i;
+    return "Temp";
+  }
+}
+
+function powerOffUI() {
+  ui.power = "Off"; ui.timerAlarm = false; ui.probeAlarm = [false,false,false,false];
+  sendDev({ src: "ui", kind: "Power", on: false }); buzz.set(false);
+}
+function remoteOffUI() {
+  ui.power = "Off"; ui.on = "Idle"; ui.idle = "Temp"; ui.timerAlarm = false; ui.probeAlarm = [false,false,false,false]; buzz.set(false);
+}
+const anyAlarm = () => ui.timerAlarm || ui.probeAlarm.some(Boolean);
+
+function uiButton(ev) {
+  log("ui", `button ${ev.button} ${ev.type}  [${modeName()}]`);
+  const isEnterHold = ev.type === "Hold" && ev.button === "Enter";
+  const up = b => ev.type === "Up" && ev.button === b;
+  if (FIX.ackNotClear.on && ui.power === "On" && ev.type === "Up" && ev.button !== "Enter" && anyAlarm()) { silenceAlarms(ev.button); return; }
+  if (FIX.connectKey.on && ui.power === "On" && ev.button === "Connect" && (ev.type === "Up" || ev.type === "Hold")) {
+    if (ev.type === "Hold") { net.pairUntil = realNow() + PAIR_MS; showMessage("PAIR", 1500); log("ui", "BLE setup window open (5 min)"); }
+    else holdHintFor(ev);
+    afterUI(); return;
+  }
+  if (ui.power === "Off") {
+    if (up("Enter")) { ui.power = "On"; ui.on = "Idle"; ui.idle = "Temp"; sendDev({ src: "ui", kind: "Power", on: true }); }
+  } else if (ui.on === "Idle") {
+    if (isEnterHold) powerOffUI();
+    else if (up("Enter")) {
+      if (FIX.ackNotClear.on) { if (FIX.holdHint.on) holdHintFor(ev); }
+      else if (ui.timerAlarm) { if (ui.dev.timer) sendDev({ src: "ui", kind: "SetTime", dur: null, instant: ui.dev.timer[1] }); }
+      else if (ui.probeAlarm.some(Boolean)) { const i = ui.probeAlarm.indexOf(true); sendDev({ src: "ui", kind: "SetProbeTemp", probe: i, temp: null }); }
+      else if (!FIX.noPause.on) sendDev({ src: "ui", kind: "TogglePause" });
+      else if (FIX.holdHint.on) holdHintFor(ev);
+    } else if (up("Timer") && FIX.timerFlow.on) {
+      ui.idle = "Timer"; ui._idleChange = realNow();
+    } else if (up("Timer")) {
+      ui.on = "SetTimer";
+      ui.setTimerCur = ui.dev.timer ? Math.max(0, ui.dev.timer[0] - (simMs - ui.dev.timer[1])) : 0;
+      ui.setTimerCur = Math.floor(ui.setTimerCur / 60000) * 60000;
+    } else if (up("Temp") && FIX.tempIsChamber.on && ui.idle !== "Temp") {
+      ui.idle = "Temp"; ui._idleChange = realNow(); // Temp = back to the chamber reading
+    } else if (up("Temp") && FIX.rememberTemp.on && ui.dev.set_temp == null && lastSetTemp != null) {
+      // Resume the last cook temperature.
+      sendDev({ src: "ui", kind: "SetTemp", temp: lastSetTemp });
+      showMessage(String(setTempToUnit(lastSetTemp, CFG.tempUnit)).padStart(4), 2000);
+      log("ui", `Temp → resume last setpoint ${fmtT(lastSetTemp)}`);
+    } else if (up("Temp") && FIX.knobDirectSet.on) {
+      // Read-only peek at the setpoint.
+      showMessage(ui.dev.set_temp != null ? String(setTempToUnit(ui.dev.set_temp, CFG.tempUnit)).padStart(4) : " OFF", 2000);
+    } else if (up("Temp")) {
+      ui.on = "SetTemp";
+      ui.setTempCur = ui.dev.set_temp != null ? setTempToUnit(ui.dev.set_temp, CFG.tempUnit) : (CFG.tempUnit === "F" ? 250 : 120);
+      if (FIX.clampRange.on) ui.setTempCur = stepSetTemp(ui.setTempCur, 0, CFG.tempUnit);
+    } else if (up("Probe") && FIX.probeCycle.on) {
+      // View cycler: first plugged probe, then 1→2→3→4→1 regardless of plugged.
+      const cur = probeOf(ui.idle);
+      const first = ui.dev.probe_temp.findIndex(p => p != null);
+      ui.idle = "P" + (cur != null ? (cur + 1) % 4 : Math.max(0, first));
+      ui._idleChange = realNow();
+    } else if (up("Probe")) {
+      const f = ui.dev.probe_temp.findIndex(p => p != null);
+      if (f >= 0) { ui.on = "SP" + f; ui.setProbeCur = probeEditorStart(ui.dev, f, CFG.tempUnit); }
+    }
+  } else if (ui.on === "SetTimer") {
+    if (isEnterHold) powerOffUI();
+    else if (FIX.timerFlow.on && (up("Enter") || up("Timer"))) saveTimer();
+    else if (up("Enter")) {
+      ui.on = "Idle"; ui.idle = "Timer";
+      if (FIX.zeroTimer.on && ui.setTimerCur === 0) { if (ui._enterStart != null) sendDev({ src: "ui", kind: "SetTime", dur: null, instant: ui._enterStart }); ui.idle = "Temp"; }
+      else sendDev({ src: "ui", kind: "SetTime", dur: ui.setTimerCur, instant: simMs });
+    } else if (up("Connect")) {
+      ui.on = "Idle"; ui.idle = "Temp";
+      if (ui._enterStart != null) sendDev({ src: "ui", kind: "SetTime", dur: null, instant: ui._enterStart });
+    } else if (up("Timer")) { ui.on = "Idle"; ui.idle = ui.dev.timer ? "Timer" : "Temp"; }
+  } else if (ui.on === "SetTemp") {
+    if (isEnterHold) powerOffUI();
+    else if (up("Enter")) { ui.on = "Idle"; ui.idle = "Temp"; sendDev({ src: "ui", kind: "SetTemp", temp: tempCurC() }); }
+    else if (up("Connect")) { ui.on = "Idle"; ui.idle = "Temp"; sendDev({ src: "ui", kind: "SetTemp", temp: null }); }
+    else if (up("Temp") && FIX.knobDirectSet.on) { ui.on = "Idle"; ui.idle = "Temp"; sendDev({ src: "ui", kind: "SetTemp", temp: tempCurC() }); }
+    else if (up("Temp")) { ui.on = "Idle"; }
+  } else { // SetProbeTemp
+    const p = editProbeOf(ui.on);
+    if (isEnterHold) powerOffUI();
+    else if (up("Enter")) { ui.on = "Idle"; ui.idle = "P" + p; sendDev({ src: "ui", kind: "SetProbeTemp", probe: p, temp: probeCurC() }); }
+    else if (up("Connect")) { ui.on = "Idle"; ui.idle = "Temp"; sendDev({ src: "ui", kind: "SetProbeTemp", probe: p, temp: null }); }
+    else if (up("Probe") && FIX.probeCycle.on) {
+      // Save this target and stay on this probe's page.
+      sendDev({ src: "ui", kind: "SetProbeTemp", probe: p, temp: probeCurC() });
+      ui.on = "Idle"; ui.idle = "P" + p;
+    }
+    else if (up("Probe")) {
+      const n = ui.dev.probe_temp.findIndex((t, i) => t != null && i > p);
+      if (n >= 0) { ui.on = "SP" + n; ui.setProbeCur = probeEditorStart(ui.dev, n, ui._editUnit); }
+      else { ui.on = "Idle"; ui.idle = "Temp"; }
+    }
+  }
+  afterUI();
+}
+
+const tempCurC = () => ui.setTempCur == null ? null : unitToC(ui.setTempCur, ui._editUnit);
+const probeCurC = () => ui.setProbeCur == null ? null : unitToC(ui.setProbeCur, ui._editUnit);
+
+function saveTimer() {
+  if (ui.setTimerCur > 0) { sendDev({ src: "ui", kind: "SetTime", dur: ui.setTimerCur, instant: simMs }); ui.on = "Idle"; ui.idle = "Timer"; }
+  else { if (ui.dev.timer) sendDev({ src: "ui", kind: "SetTime", dur: null, instant: ui.dev.timer[1] }); ui.on = "Idle"; ui.idle = "Temp"; }
+  log("ui", `timer saved: ${ui.setTimerCur > 0 ? fmtDur(ui.setTimerCur) : "OFF"}`);
+}
+
+// Tap hint: a quick tap shows HOLD for the rest of a second; letting go after
+// the hold sequence moved on just cancels, with no extra message.
+function holdHintFor(ev) {
+  const ms = ev.heldMs ?? 0;
+  if (ms < 1000) showMessage("HOLD", 1000 - ms);
+}
+
+function silenceAlarms(by) {
+  if (ui.timerAlarm && ui.dev.timer) ui.ack.timerStart = ui.dev.timer[1];
+  ui.probeAlarm.forEach((a, i) => { if (a) ui.ack.probe[i] = true; });
+  ui.timerAlarm = false; ui.probeAlarm = [false,false,false,false]; buzz.set(false);
+  log("ui", `alarm silenced by ${by} (timer/targets kept)`);
+  afterUI();
+}
+
+function uiEncoder(ev) {
+  if (ui.power === "Off") return; // Off state doesn't listen to the encoder
+  if (FIX.ackNotClear.on && anyAlarm()) { silenceAlarms("knob"); return; }
+  if (ui.on === "Idle" && FIX.timerFlow.on && ui.idle === "Timer") {
+    ui.on = "SetTimer";
+    ui.setTimerCur = ui.dev.timer ? Math.ceil(Math.max(0, ui.dev.timer[0] - (simMs - ui.dev.timer[1])) / 60000) * 60000 : 0;
+    log("ui", "knob → timer editor"); afterUI(); return;
+  }
+  const viewedProbe = probeOf(ui.idle);
+  if (ui.on === "Idle" && FIX.probeCycle.on && viewedProbe != null) {
+    // Knob on a probe page edits that probe's target (nothing to edit if it's unplugged).
+    if (ui.dev.probe_temp[viewedProbe] != null) {
+      ui.on = "SP" + viewedProbe;
+      ui.setProbeCur = probeEditorStart(ui.dev, viewedProbe, CFG.tempUnit);
+      log("ui", `knob → probe ${viewedProbe + 1} target editor`);
+    } else ui._idleChange = realNow();
+  }
+  else if (ui.on === "Idle" && FIX.knobSetsTemp.on) {
+    ui.on = "SetTemp";
+    const startC = ui.dev.set_temp ?? (FIX.rememberTemp.on ? lastSetTemp : null);
+    ui.setTempCur = startC != null ? setTempToUnit(startC, CFG.tempUnit) : (CFG.tempUnit === "F" ? 225 : 107);
+    ui.setTempCur = stepSetTemp(ui.setTempCur, 0, CFG.tempUnit);
+    log("ui", "knob → Temp editor");
+  }
+  else if (ui.on === "Idle") { ui.idle = nextIdle(ui.idle, ui.dev, ev.dir); ui._idleChange = realNow(); }
+  else if (ui.on === "SetTimer" && FIX.timerFlow.on) {
+    const step = (ev.interval >= 150 ? 1 : ev.interval >= 55 ? 5 : 15) * 60000, max = (99 * 60 + 59) * 60000, v = ui.setTimerCur;
+    const next = ev.dir === "Up" ? Math.floor(v / step) * step + step : Math.ceil(v / step) * step - step;
+    ui.setTimerCur = clamp(next, 0, max); // 0 = OFF
+  }
+  else if (ui.on === "SetTimer") {
+    const ch = timerIncrementMin(ev.interval) * 60000, max = (99 * 60 + 59) * 60000;
+    ui.setTimerCur = ev.dir === "Up" ? Math.min(max, ui.setTimerCur + ch) : (ui.setTimerCur > ch ? ui.setTimerCur - ch : 0);
+  } else if (ui.on === "SetTemp") {
+    const lo = setTempRange(ui._editUnit)[0];
+    if (FIX.chamberOff.on && ui.setTempCur == null) { if (ev.dir === "Up") ui.setTempCur = lo; }
+    else if (FIX.chamberOff.on && ev.dir === "Down" && ui.setTempCur <= lo) ui.setTempCur = null; // OFF = stop heating
+    else ui.setTempCur = knobTemp(ui.setTempCur, ev, ui._editUnit);
+  }
+  else {
+    const lo = probeRange(ui._editUnit)[0];
+    if (FIX.probeOff.on && ui.setProbeCur == null) { if (ev.dir === "Up") ui.setProbeCur = lo; }
+    else if (FIX.probeOff.on && ev.dir === "Down" && ui.setProbeCur <= lo) ui.setProbeCur = null; // OFF = no target
+    else ui.setProbeCur = knobTemp(ui.setProbeCur, ev, ui._editUnit, probeRange(ui._editUnit));
+  }
+  ui._editSince = realNow();
+  afterUI();
+}
+
+function checkAlarms(ns) {
+  // the alarm block of ui_on_state_idle's Third branch
+  const was = anyAlarm();
+  let nowActive = false; const pa = [false,false,false,false];
+  const ackOn = FIX.ackNotClear.on;
+  for (let i = 3; i >= 0; i--) {
+    const s = ns.probe_set_temp[i], c = ns.probe_temp[i];
+    if (ackOn && ui.ack.probe[i] && (s == null || c == null || c < s - 5 / 1.8)) ui.ack.probe[i] = false; // re-arm
+    if (s != null && c != null && c >= s && !(ackOn && ui.ack.probe[i])) { if (ui.on === "Idle") ui.idle = "P" + i; nowActive = true; pa[i] = true; }
+  }
+  let ta = false;
+  if (ackOn && ui.ack.timerStart != null && (!ns.timer || ns.timer[1] !== ui.ack.timerStart)) ui.ack.timerStart = null; // new timer re-arms
+  const timerAcked = ackOn && ns.timer && ui.ack.timerStart === ns.timer[1];
+  if (ns.timer && simMs - ns.timer[1] >= ns.timer[0] && !timerAcked) { if (ui.on === "Idle") ui.idle = "Timer"; nowActive = true; ta = true; }
+  if (nowActive && !was) { buzz.cont(); log("warn", `ALARM: ${ta ? "timer" : "probe " + (pa.indexOf(true) + 1)}`); }
+  else if (!nowActive && was) buzz.set(false);
+  ui.timerAlarm = ta; ui.probeAlarm = pa;
+}
+
+function uiDevChanged(ns) {
+  if (ui.power === "Off") {
+    if (ns.power_on) { ui.power = "On"; ui.on = "Idle"; ui.idle = "Temp"; }
+    ui.dev = ns; afterUI(true); return;
+  }
+  if (ui.on === "Idle") {
+    if (ns.lid_state !== ui.dev.lid_state) buzz.once(50);
+    checkAlarms(ns);
+    ui.dev = ns;
+    const p = probeOf(ui.idle);
+    if (p != null && ui.dev.probe_temp[p] == null && !FIX.probeCycle.on) ui.idle = nextIdle(ui.idle, ui.dev, "Up");
+    if (ui.idle === "Timer" && !ui.dev.timer && !FIX.timerFlow.on) ui.idle = nextIdle(ui.idle, ui.dev, "Up");
+    if (!ns.power_on) remoteOffUI();
+  } else {
+    if (FIX.editorAlarms.on || FIX.editorAlarmCheck.on) checkAlarms(ns);
+    ui.dev = ns;
+    if (!ns.power_on) remoteOffUI();
+    else { const p = editProbeOf(ui.on); if (p != null && ns.probe_temp[p] == null) { ui.on = "Idle"; ui.idle = "Temp"; } }
+  }
+  afterUI(true);
+}
+
+function uiIdleTimeout() {
+  if (FIX.timerFlow.on && ui.idle === "Timer") {
+    if (ui.dev.timer) { ui._idleChange = realNow(); return; }
+    ui.idle = "Temp"; ui._idleChange = realNow(); afterUI(true); return;
+  }
+  const vp = probeOf(ui.idle);
+  if (FIX.stickyProbe.on && vp != null && ui.dev.probe_set_temp[vp] != null) { ui._idleChange = realNow(); return; } // stays
+  if (FIX.probeCycle.on && vp != null && !anyAlarm()) { ui.idle = "Temp"; ui._idleChange = realNow(); afterUI(true); return; }
+  const waiting = FIX.waitForSet.on && ui.dev.set_temp == null;
+  if (CFG.autoCycle && !anyAlarm() && !waiting) ui.idle = nextIdle(ui.idle, ui.dev, "Up");
+  ui._idleChange = realNow();
+  afterUI(true);
+}
+
+function modeName() { return ui.power === "Off" ? "Off" : ui.on === "Idle" ? "Idle/" + ui.idle : ui.on; }
+
+// Runs the "function entry" code of whichever state we just moved into.
+// Short text over the readout (e.g. "HOLD").
+let message = null; // {text, until, queue}
+function showMessage(text, ms) { showMessages([[text, ms]]); }
+function showMessages(list) {
+  const [[text, ms], ...rest] = list;
+  message = { text, until: realNow() + ms, queue: rest }; wake(); log("ui", `LCD message ${list.map(m => `"${m[0]}"`).join(" → ")}`);
+}
+
+// Power-on ceremony frames: [row count or text, hold ms]
+const POWER_ON_SHOW_RISE = [[1,160],[2,160],[3,160],[4,160],[5,400],[4,120],[3,120],[2,120],[1,120],[0,150],[" ON ",1000]];
+// Fire version: rising fire 5 s, "710" 2 s, fire 3 s, then the readout.
+const POWER_ON_SHOW_FIRE = [["fire",5000],[" 710",2000],["fire",3000]];
+let POWER_ON_SHOW = POWER_ON_SHOW_FIRE;
+const showFire = new Fire(0x1a7e); let showFireBuf = new Uint8Array(16), showFireNext = 0;
+let powerShow = null; // {i, until}
+function startPowerShow() { if (!FIX.powerOnShow.on) return; POWER_ON_SHOW = FIX.powerOnFire.on ? POWER_ON_SHOW_FIRE : POWER_ON_SHOW_RISE; showFire.flames = []; powerShow = { i: 0, until: realNow() + POWER_ON_SHOW[0][1] }; buzz.once(120); wake(); }
+function powerShowFrame() {
+  const now = realNow();
+  while (powerShow && now >= powerShow.until) {
+    powerShow.i++;
+    if (powerShow.i >= POWER_ON_SHOW.length) { powerShow = null; wake(); return null; }
+    powerShow.until += POWER_ON_SHOW[powerShow.i][1];
+  }
+  if (!powerShow) return null;
+  const [what] = POWER_ON_SHOW[powerShow.i], buf = new Uint8Array(16);
+  if (what === "fire") {
+    if (now >= showFireNext) { showFireBuf = showFire.risingFire(); showFireNext = now + 120; }
+    return showFireBuf;
+  }
+  if (typeof what === "number") { const g = RISE.slice(0, what).reduce((a, r) => a | r, 0); for (let c = 0; c < 4; c++) place(buf, c, g); }
+  else [...what].forEach((ch, c) => place(buf, c, glyph(ch) ?? 0));
+  return buf;
+}
+
+function afterUI(quiet) {
+  if (ui.power === "On" && ui._prevPower === "Off") startPowerShow();
+  ui._prevPower = ui.power;
+  const m = ui.power + "/" + ui.on;
+  if (m !== ui._prevMode) {
+    if (ui.power === "On" && ui.on === "Idle") ui._idleChange = realNow();
+    if (ui.on === "SetTimer") ui._enterStart = ui.dev.timer ? ui.dev.timer[1] : null;
+    if (ui.on === "SetTemp" || editProbeOf(ui.on) != null) ui._editUnit = CFG.tempUnit;
+    ui._editSince = realNow();
+    if (!quiet || ui._prevMode) log("ui", `→ ${modeName()}`);
+    ui._prevMode = m;
+  }
+  // publish(temp_unit): Off and SetTimer publish C; editors their captured unit
+  ui.tempUnit = ui.power === "Off" || ui.on === "SetTimer" ? "C" : (ui.on === "Idle" ? CFG.tempUnit : ui._editUnit);
+  pump();
+}
+
+// ---------- adc.rs button handling + diag_710.rs ----------
+let LOCAL_ARMED = false;
+let lastInputReal = -1e9;               // diag_710::LAST_INPUT_S
+const WAKE_MS = 10000;
+const displayAsleep = () => realNow() - lastInputReal > WAKE_MS;
+const wake = () => { lastInputReal = realNow(); };
+const diag = { active: false, page: 0, pageSince: 0, lastInput: 0, streak: { key: null, n: 0, t: 0 }, detents: 0 };
+const PAGES = ["KEY ", "CHMB", "PRB1", "PRB2", "PRB3", "PRB4", "DOOR", "KNOB", "VER "];
+const KEYCODE = { Temp: 0x01, Timer: 0x02, Probe: 0x04, Connect: 0x08, Enter: 0x10 };
+let held = null; // {button, swallow, holdTimer, holdFired}
+
+// Any key or knob turn ends a boot/power-on animation; that input does nothing else.
+function skipAnimation() {
+  if (!FIX.skipAnim.on || !(powerShow || boot.active)) return false;
+  powerShow = null; boot.active = false; log("ui", "animation skipped");
+  return true;
+}
+function keyDown(button) {
+  if (held || panelDead()) return;
+  LOCAL_ARMED = true;
+  diagKey(button);
+  const skipping = skipAnimation();
+  const swallow = skipping || (displayAsleep() && !FIX.noFire.on && !(FIX.powerOneTap.on && ui.power === "Off"));
+  wake();
+  held = { button, swallow, holdFired: false, since: realNow() };
+  if (FIX.holdSequence.on && button === "Enter" && ui.power === "On" && !swallow) holdShow = { start: realNow(), words: ["HOLD", " FOR", " OFF"] };
+  if (FIX.connectKey.on && button === "Connect" && ui.power === "On" && !swallow) holdShow = { start: realNow(), words: ["HOLD", " TO ", "PAIR"] };
+  held.holdTimer = setTimeout(() => {
+    if (!held || held.button !== button) return;
+    held.holdFired = true;
+    if (!held.swallow) uiButton({ button, type: "Hold" });
+  }, 3000);
+  document.querySelector(`[data-key=${button}]`)?.classList.add("held");
+  if (!swallow) uiButton({ button, type: "Down" });
+  else log("ui", `button ${button} press swallowed (display was asleep; wakes only)`);
+}
+let holdShow = null; // {start} while Power is held with the smoker on
+function keyUp(button) {
+  if (button === "Enter" || button === "Connect") holdShow = null;
+  if (!held || held.button !== button) return;
+  clearTimeout(held.holdTimer);
+  const h = held; held = null;
+  document.querySelector(`[data-key=${button}]`)?.classList.remove("held");
+  if (!h.holdFired && !h.swallow) uiButton({ button, type: "Up", heldMs: realNow() - h.since });
+}
+function diagKey(button) {
+  const now = realNow(), s = diag.streak;
+  diag.lastInput = now;
+  if (FIX.noDiag.on) { diag.active = false; return; }
+  if (button === s.key && now - s.t <= 2000) s.n++; else diag.streak = { key: button, n: 1, t: now };
+  const need = 3;
+  if (diag.streak.n >= need) {
+    diag.active = !diag.active; diag.streak = { key: null, n: 0, t: now }; diag.page = 0; diag.pageSince = now;
+    buzz.once(diag.active ? 150 : 60); log("ui", `diag ${diag.active ? "on" : "off"} (${need}× ${button})`);
+  }
+}
+let lastDetentReal = 0;
+function knob(dir, interval) {
+  if (skipAnimation()) { wake(); return; }
+  if (panelDead()) { /* encoder is on GPIO, still works */ }
+  const now = realNow();
+  const iv = interval ?? Math.min(1000, now - lastDetentReal);
+  lastDetentReal = now;
+  const wasAsleep = displayAsleep();
+  diag.detents += dir === "Up" ? 1 : -1;
+  diag.lastInput = now;
+  wake();
+  if (diag.active) { diag.page = ((diag.page + (dir === "Up" ? 1 : -1)) % PAGES.length + PAGES.length) % PAGES.length; diag.pageSince = now; }
+  knobRot += dir === "Up" ? 15 : -15;
+  if (FIX.knobSwallow.on && wasAsleep && !FIX.noFire.on) { log("ui", "knob detent swallowed (wake only)"); return; }
+  uiEncoder({ dir, interval: iv });
+}
+function diagText() {
+  if (!diag.active) return null;
+  const now = realNow();
+  if (now - diag.lastInput > 120000) { diag.active = false; log("ui", "diag off (idle)"); return null; }
+  if (now - diag.pageSince < 800) return PAGES[diag.page];
+  const num = n => String(Math.round(n)).padStart(4, " ").slice(-4);
+  const chamber = sensor.reportedC;
+  switch (diag.page) {
+    case 0: return held ? "K " + KEYCODE[held.button].toString(16).toUpperCase().padStart(2, "0") : "4095";
+    case 1: return chamber == null ? (world.fault === "unplug" ? "OPEN" : "SHRT") : num(cToF(chamber));
+    case 2: case 3: case 4: case 5: { const p = world.probes[diag.page - 2]; return p.plugged ? num(cToF(p.c)) : "----"; }
+    case 6: return world.doorOpen ? "HIGH" : "LOW ";
+    case 7: return num(diag.detents);
+    default: return "0 32";
+  }
+}
+
+// ---------- Display (display.rs) + render (render.rs) ----------
+const display = {
+  backlight: false, chars: [[" ", "Off"], [" ", "Off"], [" ", "Off"], [" ", "Off"]], // chars[0] = rightmost
+  colon: "Off", smoke: "Off", time: "Off", temp: "Off", probe: ["Off","Off","Off","Off"], heat: "Off",
+  clear() { this.backlight = false; this.chars = [[" ","Off"],[" ","Off"],[" ","Off"],[" ","Off"]]; this.colon = "Off"; this.smoke = this.time = this.temp = this.heat = "Off"; this.probe = ["Off","Off","Off","Off"]; },
+  setChars(cs, blink = [false,false,false,false]) { this.chars = [3,2,1,0].map(i => [cs[i], blink[i] ? "Blink" : "On"]); },
+  setNumber(num, lead = false) {
+    if (num > 9999) { this.chars = [0,1,2,3].map(() => ["X", "On"]); return; }
+    for (let i = 0; i < 4; i++) { this.chars[i] = [String(num % 10), "On"]; num = Math.floor(num / 10); if (num === 0 && !lead) break; }
+  },
+  setSigned(n) {
+    const mag = Math.abs(Math.trunc(n));
+    if (n >= 0) return this.setNumber(mag);
+    if (mag > 999) return this.setNumber(65535);
+    this.setNumber(mag); const d = mag <= 9 ? 1 : mag <= 99 ? 2 : 3; this.chars[d] = ["-", "On"];
+  },
+  setTime(h, m, lead, colon, blinkDigits) {
+    this.colon = colon;
+    const st = blinkDigits ? "Blink" : "On";
+    if (h > 99 || m > 99) { this.chars = [0,1,2,3].map(() => ["X", st]); return; }
+    this.chars[0] = [String(m % 10), st]; this.chars[1] = [String(Math.floor(m / 10)), st]; this.chars[2] = [String(h % 10), st];
+    if (lead || h >= 10) this.chars[3] = [String(Math.floor(h / 10)), st];
+  },
+};
+const isOn = (st, b, f) => st === "On" || (st === "Blink" && b) || (st === "BlinkFast" && f);
+
+// Fault text on the LCD: a word, or a phrase shown one word per second.
+const FAULT_TEXT = { OverTemp: ["OVER", "TEMP"], SensorLost: ["OVEN", "SENS", "ERR "], NoTempRise: [" NO ", "HEAT"] };
+function faultCode() {
+  const w = FAULT_TEXT[heater.fault];
+  return w ? w[Math.floor(realNow() / 1000) % w.length] : null;
+}
+
+function render(u) {
+  display.clear();
+  if (u.power !== "On") return;
+  display.backlight = true;
+  if (u.dev.lid_state === "Open") display.smoke = "On";
+  if (u.on === "Idle") {
+    if (u.idle === "Temp") {
+      display.temp = "On";
+      if (u.dev.current_temp != null) {
+        if (u.dev.fan_pause) display.setChars(["P", " ", "-", "-"]);
+        else if (FIX.chamberShowSet.on && realNow() % 7000 >= 5000) {
+          display.temp = "Blink";
+          if (u.dev.set_temp != null) display.setNumber(setTempToUnit(u.dev.set_temp, u.tempUnit));
+          else display.setChars([" ", "O", "F", "F"]);
+        }
+        else display.setSigned(Math.trunc(cToUnit(u.dev.current_temp, u.tempUnit)));
+      } else display.setChars(["E","R","R","0"], [true,true,true,true]);
+    } else if (u.idle === "Timer") {
+      display.time = "On";
+      if (!u.dev.timer && FIX.timerFlow.on) display.setChars([" ", "O", "F", "F"]);
+      else if (u.dev.timer) {
+        const el = simMs - u.dev.timer[1];
+        if (el < u.dev.timer[0]) { const rem = u.dev.timer[0] - el, h = Math.floor(rem / 3600000); display.setTime(h, Math.ceil((rem - h * 3600000) / 60000), false, "On", false); }
+        else display.setTime(0, 0, false, "On", false);
+      } else display.setTime(0, 0, false, "On", false);
+    } else {
+      const p = probeOf(u.idle); display.probe[p] = "On";
+      const t = u.dev.probe_temp[p], tgt = u.dev.probe_set_temp[p];
+      if (FIX.probeShowTarget.on && t != null && tgt != null && realNow() % 7000 >= 5000) {
+        display.probe[p] = "Blink"; display.setNumber(setTempToUnit(tgt, u.tempUnit));
+      }
+      else if (t != null) display.setSigned(Math.trunc(cToUnit(t, u.tempUnit)));
+      else if (FIX.probeCycle.on) display.setChars([" ", "-", "-", " "]);
+      else display.setChars(["E","R","R","1"], [true,true,true,true]);
+    }
+  } else if (u.on === "SetTemp") { display.temp = "Blink"; if (u.setTempCur == null) display.setChars([" ", "O", "F", "F"]); else display.setNumber(u.setTempCur); }
+  else if (u.on === "SetTimer" && FIX.timerFlow.on && u.setTimerCur === 0) { display.time = "Blink"; display.setChars([" ", "O", "F", "F"]); }
+  else if (u.on === "SetTimer") { display.time = "Blink"; const h = Math.floor(u.setTimerCur / 3600000); display.setTime(h, Math.floor((u.setTimerCur - h * 3600000) / 60000), false, "Blink", false); }
+  else { const p = editProbeOf(u.on); display.probe[p] = "Blink"; if (u.setProbeCur == null) display.setChars([" ", "O", "F", "F"]); else display.setNumber(u.setProbeCur); }
+  if (u.timerAlarm) display.time = "BlinkFast";
+  u.probeAlarm.forEach((a, p) => { if (a) display.probe[p] = "BlinkFast"; });
+  // experiment: faults / door on the glass
+  const fc = FIX.faultOnLcd.on ? faultCode() : null;
+  if (fc) display.setChars([...fc], [true,true,true,true]);
+  else if (FIX.doorOnLcd.on && u.dev.lid_state === "Open" && u.on === "Idle") display.setChars(["D","O","O","R"]);
+  if (heater.relay) display.heat = "On";
+}
+
+// Physical icons on the 710 glass (see the product photo). iconMap[k] = which one bit k drives.
+const ICON_MEANINGS = ["—", "cycle", "time", "temp", "probe1", "probe2", "probe3", "probe4", "colon", "heat", "phone"];
+// Confirmed on the glass 2026-11-28: TIME/TEMP/MP1-4 sit one bit later than glass order; bit 0 = colon, bit 1 = cycle (seen on the glass).
+const iconMap = ["colon","cycle","time","temp","probe1","probe2","probe3","probe4","heat","phone"];
+
+function toBytes(b, f) {
+  const bytes = new Uint8Array(16);
+  display.chars.forEach(([ch, st], i) => { if (isOn(st, b, f)) { const g = glyph(ch); if (g != null) place(bytes, 3 - i, g); } });
+  if (FIX.icons.on) {
+    const st = { temp: display.temp, time: display.time, colon: display.colon, probe1: display.probe[0], probe2: display.probe[1], probe3: display.probe[2], probe4: display.probe[3],
+      heat: display.heat, phone: !display.backlight ? "Off" : FIX.connectKey.on && pairing() ? "BlinkFast" : (connStatus() === "CONN" || !FIX.ignoreShortDrops.on || net.discSince == null || simMs - net.discSince < 5 * 60000) ? "On" : "Blink",
+      cycle: display.backlight && CFG.autoCycle && ui.on === "Idle" ? "On" : "Off" };
+    iconMap.forEach((m, k) => { if (m !== "—" && isOn(st[m] || "Off", b, f)) bytes[ICONS[k][0]] |= ICONS[k][1]; });
+  }
+  return bytes;
+}
+
+// ---------- display_task: boot animation, fire screen, diag override ----------
+const fire = new Fire(0x0710f1e);
+let boot = { n: 0, until: 0, active: true };
+let lcdBytes = new Uint8Array(16), lcdLit = false, lcdMode = "";
+let nextFire = 0, lastBlink = 0, blinkCnt = 0;
+
+const SMOLDER_MIN_C = fToC(110);
+// Fire level for the idle screen, or null for "no fire, keep the readout".
+function fireLevel() {
+  if (!FIX.fireRule.on) return heater.relay ? "High" : dev.power_on ? "Low" : "Embers"; // firmware as built
+  if (heater.relay) return "High";
+  if (dev.current_temp != null && dev.current_temp > SMOLDER_MIN_C) return "Low";
+  return null;
+}
+function displayWantsAwake() {
+  if (dev.power_on && fireLevel() == null) return true;
+  if (FIX.waitForSet.on && dev.power_on && dev.set_temp == null) return true;
+  const vp = probeOf(ui.idle);
+  if (FIX.stickyProbe.on && ui.power === "On" && ui.on === "Idle" && vp != null && dev.probe_set_temp[vp] != null) return true;
+  if (!FIX.wakeOnAlarm.on) return false;
+  return anyAlarm() || heater.fault || (ui.power === "On" && ui.dev.current_temp == null);
+}
+
+function displayTick() {
+  const now = realNow();
+  if (boot.active && FIX.bootFire.on) {
+    // Plug-in boot uses the same fire sequence as power-on, then the off screen (dark).
+    boot.active = false;
+    POWER_ON_SHOW = POWER_ON_SHOW_FIRE; showFire.flames = [];
+    powerShow = { i: 0, until: now + POWER_ON_SHOW[0][1] };
+  }
+  if (boot.active) {
+    if (now >= boot.until) {
+      const f = bootFrame(boot.n++);
+      if (!f) { boot.active = false; } else { lcdBytes = f[0]; boot.until = now + f[1]; lcdLit = true; lcdMode = "boot animation"; return; }
+    } else return;
+  }
+  if (now - lastBlink >= 250) { blinkCnt = (blinkCnt + 1) % 4; lastBlink = now; }
+  if (powerShow) { const f = powerShowFrame(); if (f) { lcdBytes = f; lcdLit = true; lcdMode = "power-on ceremony"; return; } }
+  const dt = diagText();
+  if (!dt && displayAsleep() && !displayWantsAwake() && (!FIX.noFire.on || !dev.power_on)) {
+    if (FIX.offDark.on && !dev.power_on) { lcdBytes = new Uint8Array(16); lcdLit = false; lcdMode = "off: blank, backlight off (fix)"; return; }
+    if (now >= nextFire) {
+      nextFire = now + 120;
+      const level = fireLevel() ?? "Embers"; // null only reaches here when off with offDark disabled
+      lcdBytes = FIX.smolderSparks.on && level === "Low" ? fire.smolder()
+        : FIX.risingFire.on && level === "High" ? fire.risingFire()
+        : FIX.shapeFire.on && level === "High" ? fire.shapeFlames()
+        : FIX.sparseFire.on ? fire.frameSparse(level) : fire.frame(level); lcdLit = true; lcdMode = `fire screen (${level}) — asleep, ${((now - lastInputReal) / 1000).toFixed(0)} s since input`;
+    }
+    return;
+  }
+  render(ui);
+  if (message && now >= message.until) {
+    const next = message.queue?.shift();
+    message = next ? { text: next[0], until: now + next[1], queue: message.queue } : null;
+  }
+  if (holdShow && ui.power !== "On") holdShow = null;
+  const holdText = holdShow ? holdShow.words[Math.min(2, Math.floor((now - holdShow.start) / 1000))] : null;
+  if (dt) { display.clear(); display.backlight = true; display.setChars([...dt]); lcdMode = "diag mode"; }
+  else if (holdText) { display.clear(); display.backlight = true; display.setChars([...holdText]); lcdMode = `holding Power: "${holdText}"`; }
+  else if (message && ui.power === "On") { display.clear(); display.backlight = true; display.setChars([...message.text.padEnd(4).slice(0, 4)]); lcdMode = `message "${message.text}"`; }
+  else lcdMode = `render(${modeName()})`;
+  lcdBytes = toBytes(blinkCnt >= 2, (blinkCnt & 1) === 1);
+  lcdLit = display.backlight;
+}
+
+// ---------- heater.rs ----------
+const T = {
+  kp: 0.03 * 1.8, ki: 0.0035 * 1.8 / 60, kd: 0.05 * 1.8 * 60, rate_filter_s: 30,
+  ff_power_w: 800, ff_loss: 4.3, ff_amb: 21, ff_scale: 0.9,
+};
+const MAX_SET_C = 135, MIN_SET_C = 37.8, OVERTEMP_C = 149, MIN_SWITCH = 10000, WINDOW = 120000, STALE = 10000;
+const RUNAWAY_WIN = 20 * 60000, RUNAWAY_RISE = 5, RUNAWAY_GAP = 15;
+const heater = {
+  relay: false, lastSwitch: null, fault: null, heatingSince: null, integral: 0, lastPid: null, rate: 0, windowStart: 0, duty: 0,
+  terms: { p: 0, i: 0, d: 0, ff: 0 }, reason: "Off", missingSince: null,
+  reset() { this.integral = 0; this.lastPid = null; this.rate = 0; this.duty = 0; this.terms = { p: 0, i: 0, d: 0, ff: 0 }; },
+  pid(temp, set, now) {
+    const err = set - temp; let dt = 0;
+    if (this.lastPid && now > this.lastPid[0]) {
+      const secs = (now - this.lastPid[0]) / 1000; dt = Math.min(5, secs);
+      const raw = (temp - this.lastPid[1]) / secs, k = Math.min(1, dt / Math.max(T.rate_filter_s, dt));
+      this.rate += (raw - this.rate) * k;
+    }
+    this.lastPid = [now, temp];
+    const ff = clamp(T.ff_scale * T.ff_loss * (set - T.ff_amb) / T.ff_power_w, 0, 1);
+    const unsat = ff + T.kp * err + this.integral;
+    if ((unsat < 1 || err < 0) && (unsat > 0 || err > 0)) this.integral = clamp(this.integral + T.ki * err * dt, -1, 1);
+    this.terms = { p: T.kp * err, i: this.integral, d: -T.kd * this.rate, ff };
+    return clamp(ff + T.kp * err + this.integral - T.kd * this.rate, 0, 1);
+  },
+  force(on, reason, now) { if (on !== this.relay) { this.relay = on; this.lastSwitch = now; } if (!on) this.heatingSince = null; this.reason = reason; return on; },
+  trip(f, now) { this.fault = f; log("warn", `HEATER FAULT ${f}: relay forced off (latched until power off)`); return this.force(false, "Faulted(" + f + ")", now); },
+  track(now, temp) { if (this.relay && !this.heatingSince) this.heatingSince = [now, temp]; else if (!this.relay && this.heatingSince) this.heatingSince = null; },
+  step(i) {
+    if (!i.power_on) { this.fault = null; this.reset(); return this.force(false, "Off", i.now); }
+    if (this.fault) { this.reset(); return this.force(false, "Faulted(" + this.fault + ")", i.now); }
+    const temp = i.chamber && isFinite(i.chamber[0]) && i.now - i.chamber[1] <= STALE ? i.chamber[0] : null;
+    if (temp == null) {
+      this.missingSince ??= i.now;
+      const debounced = FIX.sensorDebounce.on && i.now - this.missingSince < 5000;
+      if (this.relay && !debounced) return this.trip("SensorLost", i.now);
+      return this.force(this.relay && debounced, "NoReading", i.now);
+    }
+    this.missingSince = null;
+    if (temp >= OVERTEMP_C) return this.trip("OverTemp", i.now);
+    if (!i.door_closed) { this.lastPid = null; this.rate = 0; this.duty = 0; return this.force(false, "DoorOpen", i.now); }
+    if (i.set == null || !isFinite(i.set)) { this.reset(); return this.force(false, "NoSetpoint", i.now); }
+    const set = clamp(i.set, MIN_SET_C, MAX_SET_C);
+    if (this.heatingSince && i.now - this.heatingSince[0] >= RUNAWAY_WIN) {
+      if (temp - this.heatingSince[1] < RUNAWAY_RISE && set - temp > RUNAWAY_GAP) return this.trip("NoTempRise", i.now);
+      this.heatingSince = [i.now, temp];
+    }
+    this.duty = this.pid(temp, set, i.now);
+    if (i.now - this.windowStart >= WINDOW) this.windowStart = i.now;
+    let onMs = this.duty * WINDOW;
+    if (onMs < MIN_SWITCH) onMs = 0; else if (WINDOW - onMs < MIN_SWITCH) onMs = WINDOW;
+    const want = i.now - this.windowStart < onMs;
+    const reason = want ? "BelowSetpoint" : "AtSetpoint";
+    if (want === this.relay) { this.reason = reason; this.track(i.now, temp); return this.relay; }
+    if (this.lastSwitch != null && i.now - this.lastSwitch < MIN_SWITCH) { this.reason = "Holding"; this.track(i.now, temp); return this.relay; }
+    const r = this.force(want, reason, i.now); this.track(i.now, temp); return r;
+  },
+};
+let chamberSample = null; // CHAMBER_SAMPLE (c, ms)
+
+// ---------- world: thermal model fitted to the real oven ----------
+const world = {
+  ambient: 21, Te: 21, Tc: 21, Ts: 21, doorOpen: false, fault: null, glitchUntil: 0,
+  probes: [0,1,2,3].map(i => ({ plugged: i === 0 ? false : false, auto: true, c: 4, manualF: 40 })),
+};
+const sensor = { reportedC: 21, stuckAt: null };
+function panelDead() { return world.fault === "panel"; }
+
+function physics(dtS) {
+  const P = heater.relay && world.fault !== "element" ? 800 : 0;
+  const UA = 4.26 * (world.doorOpen ? 8 : 1) * (1 + 0.004 * Math.max(0, world.Tc - 60));
+  const q = 4.5 * (world.Te - world.Tc);
+  world.Te += (P - q) / 804 * dtS;
+  world.Tc += (q - UA * (world.Tc - world.ambient)) / 4775 * dtS;
+  world.Ts += (world.Tc - world.Ts) / 75 * dtS;
+  for (const p of world.probes) {
+    if (p.auto) p.c += (world.Tc - p.c) / 5400 * dtS * (p.c > 65 && p.c < 75 ? 0.25 : 1); // crude stall
+    else p.c = fToC(p.manualF);
+  }
+}
+
+let lastSec = -1;
+function simSecond() {
+  // ADC frames: chamber (10-sample average, ~1 s) + probes
+  const s = simMs;
+  if (!panelDead()) {
+    let c = el("ovr").checked ? fToC(+el("ovrV").value) : world.Ts;
+    if (world.fault === "stuck") { sensor.stuckAt ??= sensor.reportedC ?? c; c = sensor.stuckAt; } else sensor.stuckAt = null;
+    if (world.fault === "unplug" || realNow() < world.glitchUntil) c = null;
+    if (c != null && (c < 0 || c > 200)) c = null; // outside the stock table
+    sensor.reportedC = c;
+    chamberSample = c == null ? null : [c, s];
+    sensorEvent({ kind: "thermo", temp: c });
+    sensorEvent({ kind: "probes", temps: world.probes.map(p => p.plugged ? p.c : null) });
+  }
+  // lid switch (GPIO, independent of the panel UART)
+  const lid = world.doorOpen ? "Open" : "Closed";
+  if (lid !== dev.lid_state) sensorEvent({ kind: "lid", state: lid });
+  // heater_task, once a second
+  const before = heater.reason, relayBefore = heater.relay;
+  heater.step({ power_on: dev.power_on, set: dev.set_temp, chamber: chamberSample, door_closed: dev.lid_state === "Closed" || !CFG.lidSwitch, now: s });
+  if (heater.reason !== before) log("heat", `heater: ${heater.reason} → relay ${heater.relay ? "on" : "off"}`);
+  sensorEvent({ kind: "fan", speed: heater.relay ? 100 : 0 });
+  if (el("logSensors").checked) log("dev", `tick chamber ${fmtT(sensor.reportedC)} relay ${heater.relay}`);
+  netSecond();
+  history.push([s, world.Tc, sensor.reportedC, dev.set_temp, heater.relay]);
+  if (history.length > 6000) history.shift();
+}
+
+function advance(ms) {
+  const step = 250;
+  while (ms > 0) {
+    const d = Math.min(step, ms); ms -= d;
+    physics(d / 1000); simMs += d;
+    const sec = Math.floor(simMs / 1000);
+    if (sec !== lastSec) { lastSec = sec; simSecond(); }
+  }
+}
+const history = [];
+
+// ---------- network + ntfy watcher ----------
+const net = { link: true, broker: true, downSince: null, status: "online", notes: [], pairUntil: 0, ip: "10.168.168.2" };
+const PAIR_MS = 5 * 60000; // ble.rs SETUP_WINDOW (real time here)
+const pairing = () => realNow() < net.pairUntil;
+const connStatus = () => !net.link ? "NONE" : net.broker ? "CONN" : "WIFI";
+const watch = { offlineSince: null, offlineAlerted: false, doorSince: null, doorAlerted: false, atTemp: false, dropSince: null, dropAlerted: false, faults: null, timerAlerted: false, probeState: {}, lastPower: null, v: {} };
+function notify(title, msg, prio) {
+  const t = todStr(simMs);
+  const night = isNight(simMs);
+  net.notes.unshift(`<div><span class="pill ${prio === "urgent" || prio === "high" ? "bad" : ""}">${prio}</span> <b>${t}</b>${night ? " 🌙" : ""} ${title}: <span class="small">${msg}</span></div>`);
+  net.notes.length = Math.min(net.notes.length, 60);
+  log("net", `ntfy [${prio}] ${title}`);
+}
+function netSecond() {
+  if (connStatus() !== "CONN") net.discSince ??= simMs; else net.discSince = null;
+  // MQTT will: broker marks offline ~90 s after the link drops; reconnect = online
+  if (!net.link) { net.downSince ??= simMs; if (simMs - net.downSince >= 90000) net.status = "offline"; }
+  else { net.downSince = null; net.status = "online"; }
+  // telemetry reaches the watcher only while the link is up
+  const v = watch.v;
+  v.status = net.status;
+  if (net.link) {
+    const F = c => c == null ? null : cToF(c);
+    v.power = dev.power_on; v.door = dev.lid_state === "Open"; v.temp = F(dev.current_temp); v.target = F(dev.set_temp);
+    v.errors = heater.fault ? [heater.fault] : [];
+    v.timer = dev.timer ? (dev.timer[0] - (simMs - dev.timer[1])) / 60000 : null;
+    v.probes = dev.probe_temp.map(F); v.probeTargets = dev.probe_set_temp.map(F);
+  }
+  const now = simMs / 1000;
+  // errors
+  const ef = JSON.stringify(v.errors || []);
+  if ((v.errors || []).length && ef !== watch.faults) notify("Heater shut off", `${v.errors.join(", ")}. Turn the smoker off and on to reset.`, "urgent");
+  watch.faults = ef;
+  if (v.power !== watch.lastPower) { if (v.power) { watch.atTemp = false; watch.dropAlerted = false; } else watch.doorSince = null; watch.lastPower = v.power; }
+  // offline
+  if (v.status === "offline") {
+    watch.offlineSince ??= now;
+    const quiet = FIX.watcherQuiet.on, after = quiet ? 900 : 180;
+    if (!watch.offlineAlerted && now - watch.offlineSince >= after && (!quiet || v.power)) {
+      notify("Smoker offline", quiet ? "No contact for 15 minutes while cooking. It keeps cooking on its own." : "No contact for 3 minutes. It keeps cooking on its own; check its power and Wi-Fi.", "high");
+      watch.offlineAlerted = true;
+    }
+  } else {
+    if (watch.offlineAlerted) notify("Smoker back online", "Contact restored.", "low");
+    watch.offlineSince = null; watch.offlineAlerted = false;
+  }
+  // door
+  if (v.power && v.door) { watch.doorSince ??= now; if (!watch.doorAlerted && now - watch.doorSince >= 120) { notify("Door open", "Open for 2 minutes; heater off while open.", "high"); watch.doorAlerted = true; } }
+  else { watch.doorSince = null; watch.doorAlerted = false; }
+  // at temp / dropping
+  if (v.power && v.temp != null && v.target) {
+    if (!watch.atTemp && v.temp >= v.target - 3) { notify("Smoker at temperature", `Chamber ${v.temp.toFixed(0)}°F (set ${v.target.toFixed(0)}°F).`, "default"); watch.atTemp = true; }
+    if (watch.atTemp && v.temp < v.target - 25 && !v.door) {
+      watch.dropSince ??= now;
+      if (!watch.dropAlerted && now - watch.dropSince >= 300) { notify("Temperature dropping", `Chamber ${v.temp.toFixed(0)}°F for 5 minutes.`, "high"); watch.dropAlerted = true; }
+    } else { watch.dropSince = null; if (v.temp >= v.target - 3) watch.dropAlerted = false; }
+  }
+  // timer
+  if (v.timer != null && v.timer <= 0 && !watch.timerAlerted) { notify("Timer done", "The smoker's timer has finished.", "high"); watch.timerAlerted = true; }
+  else if (v.timer != null && v.timer > 0) watch.timerAlerted = false;
+  // probes
+  (v.probes || []).forEach((t, i) => {
+    const tg = v.probeTargets?.[i], st = watch.probeState[i] || "none";
+    if (t == null || tg == null) { delete watch.probeState[i]; return; }
+    if (t >= tg && st !== "done") { notify(`Probe ${i + 1} done`, `${t.toFixed(0)}°F (target ${tg.toFixed(0)}°F)`, "high"); watch.probeState[i] = "done"; }
+    else if (t >= tg - 10 && st === "none") { notify(`Probe ${i + 1} almost done`, `${t.toFixed(0)}°F`, "default"); watch.probeState[i] = "near"; }
+    else if (t < tg - 15) watch.probeState[i] = "none";
+  });
+}
+
+// ---------- remote (control.rs validation) ----------
+function remote(update) {
+  const msg = m => { el("rMsg").textContent = m; log("dev", "remote: " + m); };
+  const powerAfter = update.kind === "Power" ? update.on : dev.power_on;
+  if (!powerAfter && ["SetTemp", "SetTime", "SetProbeTemp"].includes(update.kind) && (update.temp != null || update.dur != null)) return msg("400 Power is off, temperature and timer not set.");
+  if (update.kind === "Power" && update.on && !dev.power_on && !LOCAL_ARMED) return msg("403 Not armed: press a key on the smoker first.");
+  if (update.temp != null) {
+    const [lo, hi] = FIX.clampRange.on ? [fToC(100), fToC(275)] : [0, fToC(800)];
+    if (update.temp < lo - 1e-6 || update.temp > hi + 1e-6) return msg(`400 Set temperature out of range (${FIX.clampRange.on ? "100–275 °F" : "0 C–800 F"})`);
+  }
+  msg("200 OK");
+  devHandle({ src: "server", ...update }); uiDevChanged(copyDev(dev)); pump();
+}
+
+// ---------- unplug / boot ----------
+function coldBoot() {
+  dev = idleDevice(); Object.assign(ui, { power: "Off", on: "Idle", idle: "Temp", dev: idleDevice(), timerAlarm: false, probeAlarm: [false,false,false,false], _prevMode: "" });
+  Object.assign(heater, { relay: false, lastSwitch: null, fault: null, heatingSince: null, missingSince: null, reason: "Off" }); heater.reset();
+  LOCAL_ARMED = false; diag.active = false; lastInputReal = -1e9; chamberSample = null; buzz.set(false);
+  boot = { n: 0, until: 0, active: true };
+  log("warn", "power cycle: RAM state lost (setpoint, timer, probe targets); LOCAL_ARMED cleared");
+}
+
+// ---------- findings with repro scripts ----------
+function quickCook(setF = 225) { if (!LOCAL_ARMED) LOCAL_ARMED = true; remote({ kind: "Power", on: true }); remote({ kind: "SetTemp", temp: fToC(setF) }); }
+function plugProbe(i, f, auto = false) { const p = world.probes[i]; p.plugged = true; p.auto = auto; p.manualF = f; p.c = fToC(f); buildProbes(); }
+const FINDINGS = [
+  { t: "Fire screen hides alarms, ERR0 and faults", fix: "wakeOnAlarm",
+    d: "display_task shows the fire whenever the panel has been idle 10 s and diag is off. It never checks timer/probe alarms, a missing chamber reading or a latched heater fault. The buzzer still sounds, but the glass shows flames.",
+    src: "ui/gravity_800/display.rs display_task",
+    repro() { quickCook(); plugProbe(0, 150); remote({ kind: "SetProbeTemp", probe: 0, temp: fToC(160) }); world.probes[0].manualF = 165; buildProbes(); lastInputReal = -1e9; } },
+  { t: "Heater faults never reach the LCD", fix: "faultOnLcd",
+    d: "render() has no fault path. After OverTemp or NoTempRise the panel keeps showing the chamber temperature as if all is well (and the fire shows 'Low' flames). Only MQTT 'errors' knows.",
+    src: "ui/gravity_800/render.rs, heater.rs HeaterFault",
+    repro() { quickCook(250); world.fault = "element"; markFaults(); advance(21 * 60000); } },
+  { t: "Door open is invisible on the 710", fix: "doorOnLcd",
+    d: "render sets display.smoke for an open door, but the 710 glass has no smoke/door icon (and to_byte_vec ignores all icons anyway). The heater turns off with no sign on the panel except a 50 ms beep. Needs text, e.g. 'DOOR'.",
+    src: "display.rs to_byte_vec (electric_710)",
+    repro() { quickCook(); world.doorOpen = true; el("door").textContent = "Open"; wake(); } },
+  { t: "No page indicator: 225 vs probe 165 vs timer 1:30 look identical", fix: "icons",
+    d: "The glass has TIME, TEMP, MP1–4, a colon and a heat icon, and render() already asks for them, but the 710 to_byte_vec drops every icon. So '130' could be 130 °F, probe 1 at 130 or 1 h 30 m, and auto-cycle flips pages every 10 s. (Stock lit 'heat' for heat-enabled, not relay; the model shows relay.)",
+    src: "display.rs to_byte_vec (electric_710)",
+    repro() { quickCook(); plugProbe(0, 130); remote({ kind: "SetTime", dur: 90 * 60000, instant: simMs }); wake(); } },
+  { t: "Leaving an editor open suppresses all alarms", fix: "editorAlarms",
+    d: "Only ui_on_state_idle checks probe/timer alarms. SetTemp/SetTimer/SetProbeTemp have no timeout, so if you press Temp and walk away, the probe can pass its target with no buzzer (and the fire screen covers the editor).",
+    src: "ui/gravity_800/state.rs ui_on_state_set_*",
+    repro() { quickCook(); plugProbe(0, 155); remote({ kind: "SetProbeTemp", probe: 0, temp: fToC(160) }); wake(); uiButton({ button: "Temp", type: "Up" }); setTimeout(() => { world.probes[0].manualF = 165; buildProbes(); }, 1500); } },
+  { t: "Knob turns while asleep change values blind", fix: "knobSwallow",
+    d: "adc.rs swallows the first key press while the fire shows, but encoder detents go straight to the UI. With an editor still open (see above), a bump of the knob moves the setpoint you can't see.",
+    src: "adc.rs swallow_press vs encoder.rs",
+    repro() { quickCook(); wake(); uiButton({ button: "Temp", type: "Up" }); lastInputReal = -1e9; } },
+  { t: "Setpoint range 32–800 °F, heater obeys 100–275 °F", fix: "clampRange",
+    d: "The UI editor and the HTTP/MQTT check allow up to 800 °F; heater.rs silently clamps to 275 °F. Set 400 → display/app say 400, oven holds 275 forever and never 'reaches temperature'.",
+    src: "ui.rs set_temp_range, control.rs SET_TEMP_RANGE_C, heater.rs MAX_SET_TEMP_C",
+    repro() { quickCook(400); advance(90 * 60000); } },
+  { t: "Center tap shows 'P --' and does nothing", fix: "noPause",
+    d: "Idle Enter toggles fan_pause (a Gravity charcoal feature). The 710 heater ignores fan_pause, so the temp is replaced by 'P --' while heating continues.",
+    src: "state.rs TogglePause, heater_task inputs",
+    repro() { quickCook(); wake(); uiButton({ button: "Enter", type: "Up" }); } },
+  { t: "Confirming 0:00 starts an instant timer alarm", fix: "zeroTimer",
+    d: "SetTimer opens at 0:00; Enter sends SetTime(Some(0)), and the next device update fires the timer alarm and buzzer.",
+    src: "state.rs ui_on_state_set_timer",
+    repro() { quickCook(); wake(); uiButton({ button: "Timer", type: "Up" }); uiButton({ button: "Enter", type: "Up" }); } },
+  { t: "Silencing an alarm deletes the timer / probe target", fix: "ackNotClear",
+    d: "In idle, a Power tap during an alarm sends SetTime(None) or SetProbeTemp(None): the only way to stop the beeping throws the setting away, and Power is the key for it.",
+    src: "state.rs ui_on_state_idle, Enter Up",
+    repro() { quickCook(); plugProbe(0, 150); remote({ kind: "SetProbeTemp", probe: 0, temp: fToC(160) }); world.probes[0].manualF = 165; buildProbes(); wake(); } },
+  { t: "Triple-press of any key toggles diag mode", fix: "noDiag",
+    d: "Timer, Timer, Timer (open/close/open the editor) or Temp ×3 flips diag on, which then covers the screen. Keys still drive the UI underneath while diag text shows.",
+    src: "diag_710.rs PRESSES",
+    repro() { quickCook(); wake(); ["Timer", "Timer", "Timer"].forEach(k => { diagKey(k); uiButton({ button: k, type: "Up" }); }); } },
+  { t: "A 1-frame sensor glitch latches SensorLost — or doesn't", fix: "sensorDebounce",
+    d: "A missing chamber reading while the relay is on latches SensorLost immediately (needs power-off to clear); the same glitch during the off part of the window is ignored. Outcome depends on where in the 120 s window it lands.",
+    src: "heater.rs step()",
+    repro() { quickCook(); advance(60000); world.glitchUntil = realNow() + 2000; } },
+  { t: "Probe dropout erases its target", fix: "probeHold",
+    d: "device_state clears probe_set_temp on any None reading, so a loose jack for one frame loses the target with no feedback.",
+    src: "device_state.rs Either6::Second",
+    repro() { quickCook(); plugProbe(0, 120); remote({ kind: "SetProbeTemp", probe: 0, temp: fToC(165) }); world.probes[0].plugged = false; buildProbes(); setTimeout(() => { world.probes[0].plugged = true; buildProbes(); }, 2500); } },
+  { t: "Power-on takes two presses after 10 s idle", fix: "powerOneTap",
+    d: "Off state is always asleep after 10 s, so the first Center press is swallowed to wake the display. The app powers on in one request; the button should match.",
+    src: "adc.rs swallow_press",
+    repro() { remote({ kind: "Power", on: false }); lastInputReal = -1e9; } },
+  { t: "3 AM 'offline' push for a cooker that's off or coasting", fix: "watcherQuiet",
+    d: "ntfy_watch.py alerts after 3 min offline regardless of power state or time. The firmware keeps regulating on its own, so a short drop isn't actionable.",
+    src: "notify/ntfy_watch.py tick()",
+    repro() { remote({ kind: "Power", on: false }); simMs = Math.max(simMs, (27 * 3600 - SIM_START_TOD) * 1000 + 50 * 60000); net.link = false; el("wifi").textContent = "Down"; advance(5 * 60000); } },
+];
+function markFaults() { document.querySelectorAll("[data-fault]").forEach(b => b.classList.toggle("on", b.dataset.fault === world.fault)); }
+
+// ---------- formatting / logging ----------
+const el = id => document.getElementById(id);
+const fmtT = c => c == null ? "None" : `${cToF(c).toFixed(1)}°F`;
+const fmtDur = ms => { const m = Math.round(ms / 60000); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
+function todStr(ms) { const s = (SIM_START_TOD + Math.floor(ms / 1000)) % 86400; return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; }
+function isNight(ms) { const h = Math.floor(((SIM_START_TOD + ms / 1000) % 86400) / 3600); return h >= 23 || h < 7; }
+const logLines = [];
+function log(cls, text) {
+  logLines.push(`<div class="${cls}">${todStr(simMs)} ${text}</div>`);
+  if (logLines.length > 400) logLines.shift();
+  logDirty = true;
+}
+let logDirty = false;
+
+// ---------- drawing ----------
+const SEGS = { A1:[9,5,27,5], A2:[33,5,51,5], F:[5,9,5,46], B:[55,9,55,46], E:[5,54,5,91], C:[55,54,55,91], D1:[9,95,27,95], D2:[33,95,51,95],
+  G1:[9,50,27,50], G2:[33,50,51,50], I:[30,10,30,45], L:[30,55,30,90], H:[11,11,26,44], J:[49,11,34,44], K:[26,56,11,89], M:[34,56,49,89] };
+const segEls = [];
+const CELL_X = [0, 66, 152, 218];   // gap between cells 1 and 2 holds the colon
+function buildLcd() {
+  const svg = el("lcd"); let h = "";
+  for (let c = 0; c < 4; c++) {
+    h += `<g transform="translate(${CELL_X[c]},0) skewX(-6)">`;
+    for (const [n, [x1, y1, x2, y2]] of Object.entries(SEGS)) h += `<line class="s" data-c="${c}" data-m="${SEG[n]}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    h += "</g>";
+  }
+  // Icons, placed as on the real glass.
+  const label = (id, x, text) => `<text class="ic" data-icon="${id}" x="${x}" y="-12">${text}</text>`;
+  h += `<g data-icon="cycle" class="icS"><path class="icS" data-icon="cycle" d="M4,-22 a6,6 0 1,0 6,0 M10,-22 l0,-4 M10,-22 l-4,0"/></g>`;
+  h += label("time", 16, "TIME") + label("temp", 64, "TEMP") + label("probe1", 114, "MP1") + label("probe2", 160, "MP2") + label("probe3", 206, "MP3") + label("probe4", 252, "MP4");
+  h += `<circle class="icF" data-icon="colon" cx="141" cy="32" r="4"/><circle class="icF" data-icon="colon" cx="137" cy="70" r="4"/>`;
+  h += `<path class="icS" data-icon="heat" d="M296,34 q-3,-4 0,-8 q3,-4 0,-8 M303,34 q-3,-4 0,-8 q3,-4 0,-8 M310,34 q-3,-4 0,-8 q3,-4 0,-8 M293,40 l20,0"/>`;
+  h += `<rect class="icS" data-icon="phone" x="294" y="64" width="11" height="20" rx="2"/><path class="icS" data-icon="phone" d="M309,62 a6,6 0 0,1 6,6 M309,56 a12,12 0 0,1 12,12"/>`;
+  svg.innerHTML = h;
+  svg.querySelectorAll(".s").forEach(e => segEls.push([e, +e.dataset.c, +e.dataset.m]));
+}
+function drawLcd() {
+  for (const [e, c, m] of segEls) { const g = lcdBytes[4 + 2 * c] | (lcdBytes[5 + 2 * c] << 8); e.classList.toggle("on", !!(g & m)); }
+  const lit = new Set();
+  ICONS.forEach(([b, m], k) => { if (lcdBytes[b] & m) lit.add(iconMap[k]); });
+  el("lcd").querySelectorAll("[data-icon]").forEach(e => e.classList.toggle("on", lit.has(e.dataset.icon)));
+  el("lcdwrap").classList.toggle("lit", lcdLit);
+  el("buf").textContent = [...lcdBytes].map(b => b.toString(16).padStart(2, "0")).join(" ");
+  el("lcdmode").textContent = lcdMode;
+}
+function drawChart() {
+  const cv = el("chart"), g = cv.getContext("2d"), W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  if (history.length < 2) return;
+  const win = 3 * 3600000, t1 = simMs, t0 = t1 - win;
+  const pts = history.filter(h => h[0] >= t0);
+  const yF = f => H - 8 - (f - 40) / (320 - 40) * (H - 16);
+  const xT = t => (t - t0) / win * W;
+  g.strokeStyle = "#2a2f38"; g.lineWidth = 1;
+  for (let f = 100; f <= 300; f += 50) { g.beginPath(); g.moveTo(0, yF(f)); g.lineTo(W, yF(f)); g.stroke(); g.fillStyle = "#59606c"; g.font = "10px monospace"; g.fillText(f + "°", 2, yF(f) - 2); }
+  g.fillStyle = "#ff8a3d33";
+  for (const h of pts) if (h[4]) g.fillRect(xT(h[0]), H - 6, Math.max(1, W / win * 1000 + 0.5), 6);
+  const line = (idx, color, dash) => { g.strokeStyle = color; g.setLineDash(dash || []); g.beginPath(); let started = false; for (const h of pts) { if (h[idx] == null) { started = false; continue; } const x = xT(h[0]), y = yF(cToF(h[idx])); started ? g.lineTo(x, y) : g.moveTo(x, y); started = true; } g.stroke(); g.setLineDash([]); };
+  line(3, "#8b919c", [4, 4]); line(1, "#ff8a3d55"); line(2, "#ff8a3d");
+  g.fillStyle = "#8b919c"; g.fillText("last 3 h · solid = sensor, faint = true chamber, dashed = setpoint, bar = relay", 40, 12);
+}
+function kv(o) { return Object.entries(o).map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join(""); }
+function pill(text, cls) { return `<span class="pill ${cls || ""}">${text}</span>`; }
+function drawState() {
+  const tRem = dev.timer ? fmtDur(Math.max(0, dev.timer[0] - (simMs - dev.timer[1]))) : "None";
+  el("state").innerHTML = kv({
+    "UI": pill(modeName(), ui.power === "On" ? "ok" : ""),
+    "set_temp_cur": ui.on === "SetTemp" ? ui.setTempCur : "—",
+    "set_timer_cur": ui.on === "SetTimer" ? fmtDur(ui.setTimerCur) : "—",
+    "set_probe_cur": editProbeOf(ui.on) != null ? ui.setProbeCur : "—",
+    "alarms": `timer ${ui.timerAlarm ? pill("ON", "bad") : "off"} · probes ${ui.probeAlarm.map(a => a ? "●" : "○").join("")}`,
+    "display": boot.active ? pill("boot animation", "warn")
+      : powerShow ? pill(dev.power_on ? "power-on ceremony" : "boot animation", "warn")
+      : diag.active ? pill("diag", "warn")
+      : !lcdLit && !dev.power_on ? pill("dark (off)")
+      : FIX.noFire.on ? pill("readout", "ok")
+      : displayAsleep() && !displayWantsAwake() ? pill("fire screen (idle > 10 s)", "warn")
+      : displayWantsAwake() ? pill("readout", "ok")
+      : pill("readout · fire in " + Math.max(0, (WAKE_MS - (realNow() - lastInputReal)) / 1000).toFixed(0) + " s", "ok"),
+    "—": "",
+    "power_on": dev.power_on, "set_temp": fmtT(dev.set_temp), "current_temp": fmtT(dev.current_temp),
+    "timer": dev.timer ? `${fmtDur(dev.timer[0])} (${tRem} left)` : "None",
+    "probe_temp": dev.probe_temp.map(t => t == null ? "—" : cToF(t).toFixed(0)).join(" / "),
+    "probe_set": dev.probe_set_temp.map(t => t == null ? "—" : cToF(t).toFixed(0)).join(" / "),
+    "lid_state": dev.lid_state === "Open" ? pill("Open", "warn") : "Closed", "fan_pause": dev.fan_pause,
+    "——": "",
+    "heater": pill(heater.reason, heater.fault ? "bad" : heater.relay ? "warn" : ""),
+    "relay": heater.relay, "duty": (heater.duty * 100).toFixed(0) + " %",
+    "P/I/D/FF": [heater.terms.p, heater.terms.i, heater.terms.d, heater.terms.ff].map(x => (x * 100).toFixed(0)).join(" / ") + " %",
+    "fault": heater.fault ? pill(heater.fault, "bad") : "None",
+    "LOCAL_ARMED": LOCAL_ARMED,
+    "BLE setup": pairing() ? pill(`open ${Math.ceil((net.pairUntil - realNow()) / 1000)} s`, "warn") : "closed",
+    "true chamber": `${cToF(world.Tc).toFixed(1)}°F (element ${cToF(world.Te).toFixed(0)}°F)`,
+  });
+  el("armed").innerHTML = LOCAL_ARMED ? pill("yes", "ok") : pill("no — press a key", "warn");
+  el("mqttStatus").innerHTML = net.status === "online" ? pill("online", "ok") : net.link ? "" : pill(net.status === "offline" ? "offline (will)" : "link down, broker not yet aware", "bad");
+}
+let knobRot = 0;
+function frame() {
+  displayTick(); drawLcd(); drawState();
+  el("knob").style.setProperty("--rot", knobRot + "deg");
+  el("ledRelay").className = "led" + (heater.relay ? " r" : "");
+  el("ledBuzz").className = "led" + (buzzerOn() ? " y" : "");
+  el("ledBl").className = "led" + (lcdLit ? " g" : "");
+  el("ledDiag").className = "led" + (diag.active ? " y" : "");
+  el("clock").textContent = todStr(simMs) + (isNight(simMs) ? " 🌙" : "");
+  if (logDirty) { const L = el("log"); const stick = L.scrollTop + L.clientHeight >= L.scrollHeight - 4; L.innerHTML = logLines.join(""); if (stick) L.scrollTop = L.scrollHeight; logDirty = false; }
+  el("notes").innerHTML = net.notes.join("") || '<span class="small">no notifications yet</span>';
+}
+
+// ---------- wiring ----------
+function buildProbes() {
+  el("probes").innerHTML = world.probes.map((p, i) => `
+    <div class="row"><label><input type="checkbox" data-pp="${i}" ${p.plugged ? "checked" : ""}> Probe ${i + 1}</label>
+    <label><input type="checkbox" data-pa="${i}" ${p.auto ? "checked" : ""}> follows oven</label>
+    <input type="range" data-pv="${i}" min="30" max="210" value="${Math.round(p.auto ? cToF(p.c) : p.manualF)}" ${p.auto ? "disabled" : ""}>
+    <span class="mono" id="pv${i}">${cToF(p.c).toFixed(0)}°F</span></div>`).join("");
+}
+function buildFixes() {
+  el("fixes").innerHTML = Object.entries(FIX).map(([k, f]) => `<div class="row"><label><input type="checkbox" data-fix="${k}" ${f.on ? "checked" : ""}> ${f.label}</label></div>`).join("");
+  el("fixes").onchange = e => { const k = e.target.dataset.fix; if (k) { FIX[k].on = e.target.checked; log("ui", `fix ${k} ${FIX[k].on ? "on" : "off"}`); buildFindings(); } };
+}
+function buildFindings() {
+  el("findings").innerHTML = FINDINGS.map((f, i) => `<div class="finding"><div class="t">${i + 1}. ${f.t}</div><div class="d">${f.d}</div>
+    <div class="row"><button data-repro="${i}">Repro</button>${f.fix ? `<label><input type="checkbox" data-ffix="${f.fix}" ${FIX[f.fix].on ? "checked" : ""}> fix</label>` : ""}<code>${f.src}</code></div></div>`).join("");
+}
+function buildIconMap() {
+  el("iconmap").innerHTML = ICONS.map(([b, m], k) => `<b>i${k + 1} (byte ${b}, 0x${m.toString(16).padStart(2, "0")})</b><select data-icon="${k}">${ICON_MEANINGS.map(x => `<option ${x === iconMap[k] ? "selected" : ""}>${x}</option>`).join("")}</select>`).join("");
+  el("iconmap").onchange = e => { const k = e.target.dataset.icon; if (k != null) iconMap[k] = e.target.value; };
+}
+
+function wire() {
+  document.querySelectorAll("[data-key]").forEach(b => {
+    b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keyDown(b.dataset.key); });
+    b.addEventListener("pointerup", () => keyUp(b.dataset.key));
+    b.addEventListener("pointercancel", () => keyUp(b.dataset.key));
+  });
+  const KEYMAP = { ArrowUp: "Probe", ArrowDown: "Connect", ArrowLeft: "Temp", ArrowRight: "Timer", Enter: "Enter", " ": "Enter" };
+  window.addEventListener("keydown", e => {
+    if (e.target.matches("input,select")) return;
+    if (KEYMAP[e.key]) { e.preventDefault(); if (!e.repeat) keyDown(KEYMAP[e.key]); }
+    if (e.key === "]") knob("Up"); if (e.key === "[") knob("Down");
+  });
+  window.addEventListener("keyup", e => { if (KEYMAP[e.key]) keyUp(KEYMAP[e.key]); });
+  el("cw").onclick = () => knob("Up"); el("ccw").onclick = () => knob("Down");
+  el("spin").onclick = () => { for (let i = 0; i < 10; i++) knob("Up", 20); };
+  el("spin").title = "10 fast detents (20 ms apart)";
+  el("knob").addEventListener("wheel", e => { e.preventDefault(); knob(e.deltaY < 0 ? "Up" : "Down"); }, { passive: false });
+  let dragY = null;
+  el("knob").addEventListener("pointerdown", e => { dragY = e.clientY; el("knob").setPointerCapture(e.pointerId); });
+  el("knob").addEventListener("pointermove", e => { if (dragY == null) return; while (e.clientY < dragY - 8) { knob("Up"); dragY -= 8; } while (e.clientY > dragY + 8) { knob("Down"); dragY += 8; } });
+  el("knob").addEventListener("pointerup", () => dragY = null);
+
+  el("speed").onchange = e => speed = +e.target.value;
+  el("pause").onclick = e => { paused = !paused; e.target.classList.toggle("on", paused); };
+  document.querySelectorAll("[data-ff]").forEach(b => b.onclick = () => advance(+b.dataset.ff * 1000));
+  el("unplug").onclick = coldBoot;
+  el("ambient").oninput = e => { world.ambient = +e.target.value; el("ambientV").textContent = `${e.target.value}°C / ${cToF(+e.target.value).toFixed(0)}°F`; };
+  el("ambient").oninput({ target: el("ambient") });
+  el("door").onclick = () => { world.doorOpen = !world.doorOpen; el("door").textContent = world.doorOpen ? "Open" : "Closed"; el("door").classList.toggle("on", world.doorOpen); };
+  el("lidEnable").onchange = e => CFG.lidSwitch = e.target.checked;
+  el("ovrV").oninput = e => el("ovrVv").textContent = e.target.value + "°F"; el("ovrVv").textContent = el("ovrV").value + "°F";
+  document.querySelectorAll("[data-fault]").forEach(b => b.onclick = () => { world.fault = world.fault === b.dataset.fault ? null : b.dataset.fault; markFaults(); log("warn", `fault: ${world.fault || "cleared"}`); });
+  el("glitch").onclick = () => { world.glitchUntil = realNow() + 2000; log("warn", "2 s chamber glitch"); };
+  el("probes").addEventListener("input", e => {
+    const t = e.target, pp = t.dataset.pp, pa = t.dataset.pa, pv = t.dataset.pv;
+    if (pp != null) { world.probes[pp].plugged = t.checked; if (t.checked) world.probes[pp].c = world.probes[pp].auto ? world.Tc * 0 + 4 : fToC(world.probes[pp].manualF); }
+    if (pa != null) { world.probes[pa].auto = t.checked; buildProbes(); }
+    if (pv != null) { world.probes[pv].manualF = +t.value; world.probes[pv].c = fToC(+t.value); }
+  });
+  el("rOn").onclick = () => remote({ kind: "Power", on: true });
+  el("rOff").onclick = () => remote({ kind: "Power", on: false });
+  el("rSetGo").onclick = () => remote({ kind: "SetTemp", temp: fToC(+el("rSet").value) });
+  el("rSetClr").onclick = () => remote({ kind: "SetTemp", temp: null });
+  el("rTimGo").onclick = () => remote({ kind: "SetTime", dur: +el("rTim").value * 60000, instant: simMs });
+  el("rTimClr").onclick = () => dev.timer && remote({ kind: "SetTime", dur: null, instant: dev.timer[1] });
+  el("rPtGo").onclick = () => remote({ kind: "SetProbeTemp", probe: +el("rPn").value, temp: fToC(+el("rPt").value) });
+  el("rPause").onclick = () => remote({ kind: "FanPause", pause: !dev.fan_pause });
+  el("broker").onclick = () => { net.broker = !net.broker; el("broker").textContent = net.broker ? "Up" : "Down"; el("broker").classList.toggle("on", !net.broker); log("net", `broker ${net.broker ? "up" : "down"}`); };
+  el("wifi").onclick = () => { net.link = !net.link; el("wifi").textContent = net.link ? "Up" : "Down"; el("wifi").classList.toggle("on", !net.link); log("net", `wifi link ${net.link ? "up" : "down"}`); };
+  el("clearLog").onclick = () => { logLines.length = 0; logDirty = true; };
+  el("findings").addEventListener("click", e => { const i = e.target.dataset.repro; if (i != null) { log("warn", `— repro: ${FINDINGS[i].t}`); FINDINGS[i].repro(); } });
+  el("findings").addEventListener("change", e => { const k = e.target.dataset.ffix; if (k) { FIX[k].on = e.target.checked; buildFixes(); buildFindings(); } });
+}
+
+// ---------- main loop ----------
+let lastReal = realNow();
+function loop() {
+  const now = realNow(), dt = Math.min(250, now - lastReal); lastReal = now;
+  if (!paused) advance(dt * speed);
+  if (ui.power === "On" && ui.on === "Idle" && now - ui._idleChange >= 10000) uiIdleTimeout();
+  if (FIX.timerFlow.on && ui.power === "On" && ui.on === "SetTimer" && now - ui._editSince >= 5000) { saveTimer(); afterUI(); }
+  if (FIX.knobDirectSet.on && ui.power === "On" && ui.on === "SetTemp" && now - ui._editSince >= 2000) {
+    log("ui", `set temp saved (2 s after last turn): ${ui.setTempCur}`);
+    sendDev({ src: "ui", kind: "SetTemp", temp: tempCurC() });
+    ui.on = "Idle"; ui.idle = "Temp"; afterUI();
+  }
+  const sp = editProbeOf(ui.on);
+  if (FIX.probeSaveTimeout.on && ui.power === "On" && sp != null && now - ui._editSince >= 5000) {
+    log("ui", `probe ${sp + 1} target saved (timeout)`);
+    sendDev({ src: "ui", kind: "SetProbeTemp", probe: sp, temp: probeCurC() });
+    ui.on = "Idle"; ui.idle = "P" + sp; afterUI();
+  }
+  if (FIX.editorAlarms.on && ui.power === "On" && ui.on !== "Idle" && now - ui._editSince >= 15000) { log("ui", "editor timed out"); ui.on = "Idle"; ui.idle = "Temp"; afterUI(); }
+  world.probes.forEach((p, i) => { const s = document.getElementById("pv" + i); if (s) s.textContent = cToF(p.c).toFixed(0) + "°F"; const r = document.querySelector(`[data-pv="${i}"]`); if (r && p.auto) r.value = Math.round(cToF(p.c)); });
+  frame();
+  if (Math.floor(now / 1000) !== Math.floor((now - dt) / 1000)) drawChart();
+  requestAnimationFrame(loop);
+}
+
+buildLcd(); buildProbes(); buildFixes(); buildFindings(); buildIconMap(); wire();
+log("ui", "boot: model of FreeFall 710 (electric_710) — press Center to power on");
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

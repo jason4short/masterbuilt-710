@@ -24,6 +24,7 @@
 /tools/*
 !/tools/robust_read.py
 !/tools/esp_app2elf.py
+!/tools/panel_model.html
 
 !/mqtt/
 /mqtt/*
