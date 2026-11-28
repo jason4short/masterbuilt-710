@@ -17,8 +17,12 @@ final class DirectSmokerService: SmokerService {
     private static let offlineAfter = 3
 
     init(host: String, sink: @escaping TelemetrySink) {
-        let trimmed = host.trimmingCharacters(in: .whitespaces)
-        base = URL(string: "http://\(trimmed)")
+        var trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["http://", "https://"] where trimmed.lowercased().hasPrefix(prefix) {
+            trimmed = String(trimmed.dropFirst(prefix.count))
+        }
+        trimmed = trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        base = trimmed.isEmpty ? nil : URL(string: "http://\(trimmed)")
         self.sink = sink
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 4
@@ -32,7 +36,9 @@ final class DirectSmokerService: SmokerService {
             var misses = 0
             while !Task.isCancelled {
                 guard let self else { return }
-                if await self.fetchStatus() {
+                let ok = await self.fetchStatus()
+                guard !Task.isCancelled else { return }
+                if ok {
                     misses = 0
                 } else {
                     misses += 1
@@ -107,7 +113,7 @@ final class DirectSmokerService: SmokerService {
         let now = Date()
         let toF = { (c: Double) in c * 9 / 5 + 32 }
         sink(.status(.online), now)
-        if let c = status.current_temp_c { sink(.chamber(toF(c)), now) }
+        sink(.chamber(status.current_temp_c.map(toF)), now)
         sink(.target(status.power_on ? status.set_temp_c.map(toF) : nil), now)
         sink(.power(status.power_on), now)
         sink(.heating(status.power_on && status.set_temp_c != nil), now)

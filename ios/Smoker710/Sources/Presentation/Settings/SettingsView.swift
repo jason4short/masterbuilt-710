@@ -82,7 +82,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Smoker Wi-Fi")
                 } footer: {
-                    Text("Press Connect (the Down key) on the smoker first; it accepts new settings for 5 minutes after that. The password is stored in the Keychain and sent only over Bluetooth.")
+                    Text("Hold Connect (the Down key) on the smoker for 3 seconds first (HOLD → TO → PAIR); it accepts new settings for 5 minutes after that. The password is stored in the Keychain and sent only over Bluetooth.")
                 }
 
                 Section {
@@ -164,6 +164,10 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .onChange(of: config.connectionMode) { model.connect(config: config) }
             .onChange(of: config.alarms) { alarms.rescheduleSmokeTray() }
+            .onChange(of: config.broker.port) { _, port in
+                let clamped = min(max(port, 1), 65535)
+                if clamped != port { config.broker.port = clamped }
+            }
         }
     }
 

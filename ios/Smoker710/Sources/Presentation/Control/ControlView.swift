@@ -189,10 +189,11 @@ private struct TemperatureCard: View {
             guard !Task.isCancelled, let value = pending else { return }
             sendState = .sending
             do {
-                try await model.send(.setTarget(value))
+                try await model.setTargetPoweringOn(value)
                 sendState = .confirmed
             } catch {
                 sendState = .failed
+                model.show(issue: error.localizedDescription)
             }
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
@@ -306,8 +307,7 @@ private struct PresetStrip: View {
                 ForEach(config.presets) { preset in
                     let active = model.powerOn && model.targetF == preset.targetF
                     Button {
-                        model.perform(.setTarget(preset.targetF))
-                        if !model.powerOn { model.perform(.setPower(true)) }
+                        model.performSetTargetPoweringOn(preset.targetF)
                     } label: {
                         VStack(spacing: 6) {
                             Text(preset.emoji)

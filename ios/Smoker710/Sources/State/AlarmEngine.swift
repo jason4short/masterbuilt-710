@@ -14,6 +14,8 @@ final class AlarmEngine {
     @ObservationIgnored private let model: SmokerModel
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var keepWarmApplied = false
+    @ObservationIgnored private var keepWarmCheckedInitial = false
+    @ObservationIgnored private var keepWarmTask: Task<Void, Never>?
 
     private static let smokeTrayID = "smoke-tray"
 
@@ -94,14 +96,29 @@ final class AlarmEngine {
 
     private func keepWarm(_ foods: [FoodItem]) {
         let probed = foods.filter { !$0.probes.isEmpty }
-        guard config.alarms.keepWarmEnabled, !probed.isEmpty, probed.allSatisfy(\.isDone) else {
+        let allDone = !probed.isEmpty && probed.allSatisfy(\.isDone)
+        if !keepWarmCheckedInitial {
+            keepWarmCheckedInitial = true
+            // Don't overwrite the smoker's target on app launch if foods were already done.
+            if allDone { keepWarmApplied = true }
+        }
+        guard config.alarms.keepWarmEnabled, allDone else {
             keepWarmApplied = false
             return
         }
-        guard !keepWarmApplied else { return }
-        keepWarmApplied = true
-        model.perform(.setTarget(config.alarms.keepWarmF))
-        notify("All food is done", "Holding the smoker at \(config.alarms.keepWarmF.degrees)F.")
+        guard model.powerOn, !keepWarmApplied, keepWarmTask == nil else { return }
+        let holdF = config.alarms.keepWarmF
+        keepWarmTask = Task { [weak self] in
+            defer { self?.keepWarmTask = nil }
+            do {
+                try await self?.model.send(.setTarget(holdF))
+                guard let self else { return }
+                self.keepWarmApplied = true
+                self.notify("All food is done", "Holding the smoker at \(holdF.degrees)F.")
+            } catch {
+                // Keep-warm wasn't confirmed; next evaluation can retry if still powered on.
+            }
+        }
     }
 
     private func notify(_ title: String, _ body: String) {

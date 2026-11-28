@@ -85,7 +85,10 @@ final class MQTTClient {
 
     private func open() {
         teardown()
-        guard let port = NWEndpoint.Port(rawValue: options.port) else { return }
+        guard options.port > 0, let port = NWEndpoint.Port(rawValue: options.port) else {
+            stateSink.yield(.disconnected)
+            return
+        }
         let conn = NWConnection(host: NWEndpoint.Host(options.host), port: port, using: .tcp)
         connection = conn
         conn.stateUpdateHandler = { [weak self] state in
@@ -184,7 +187,7 @@ final class MQTTClient {
                 if byte & 0x80 == 0 { complete = true; break }
             }
             guard complete else {
-                if buffer.count > 5 { connectionLost() } // malformed
+                if index > 4 || buffer.count > 5 { connectionLost() } // malformed
                 return
             }
             let total = index + remaining

@@ -29,7 +29,7 @@ enum LinkStatus: Equatable {
 /// One update from the smoker. Services emit these; `SmokerModel` folds them into state.
 enum Telemetry {
     case status(LinkStatus)
-    case chamber(Double)
+    case chamber(Double?)
     case target(Double?)
     case heating(Bool)
     case relay(Bool)
@@ -60,7 +60,12 @@ enum CommandError: LocalizedError {
         switch self {
         case .notConnected: "Not connected to the smoker."
         case .noResponse: "The smoker didn't confirm in time. Is it online?"
-        case .rejected(let reason): "The smoker refused: \(reason)."
+        case .rejected(let reason):
+            if reason.localizedCaseInsensitiveContains("not armed") {
+                "Press any key on the smoker once, then try again."
+            } else {
+                "The smoker refused: \(reason)."
+            }
         }
     }
 }

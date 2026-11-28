@@ -12,6 +12,9 @@ final class MQTTSmokerService: SmokerService {
     private let root: String
     private let sink: TelemetrySink
     private var unitIsC = false
+    private var rawChamber: Double?
+    private var rawTarget: Double?
+    private var rawProbes: [Int: Double] = [:]
     private var tasks: [Task<Void, Never>] = []
     private var pending: [String: CheckedContinuation<Void, Error>] = [:]
     private var timeouts: [String: Task<Void, Never>] = [:]
@@ -98,6 +101,9 @@ final class MQTTSmokerService: SmokerService {
             sink(.status(.online), Date()) // the retained status topic refines this
             publishProbeTargets()
         case .disconnected:
+            rawChamber = nil
+            rawTarget = nil
+            rawProbes = [:]
             sink(.status(.disconnected), Date())
             failAll(with: .notConnected)
         }
@@ -110,9 +116,8 @@ final class MQTTSmokerService: SmokerService {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let now = Date()
 
-        func temperature() -> Double? {
-            guard let value = Double(text) else { return nil }
-            return unitIsC ? value * 9 / 5 + 32 : value
+        func convert(_ value: Double) -> Double {
+            unitIsC ? value * 9 / 5 + 32 : value
         }
 
         switch key {
@@ -126,16 +131,27 @@ final class MQTTSmokerService: SmokerService {
             }
             sink(.status(status), now)
         case "temp":
-            if let f = temperature() { sink(.chamber(f), now) }
+            let value = Double(text)
+            rawChamber = value
+            sink(.chamber(value.map(convert)), now)
         case "target":
             // The firmware reports 0 when it's off or has no setpoint.
-            sink(.target((Double(text) ?? 0) > 0 ? temperature() : nil), now)
+            let value = Double(text).flatMap { $0 > 0 ? $0 : nil }
+            rawTarget = value
+            sink(.target(value.map(convert)), now)
         case "heating": sink(.heating(text == "true"), now)
         case "relay": sink(.relay(text == "true"), now)
         case "power": sink(.power(text == "true"), now)
         case "door": sink(.door(open: text == "open"), now)
         case "rssi": if let value = Int(text) { sink(.rssi(value), now) }
-        case "unit": unitIsC = text == "C"
+        case "unit":
+            let newIsC = text == "C"
+            if newIsC != unitIsC {
+                unitIsC = newIsC
+                if let rawChamber { sink(.chamber(convert(rawChamber)), now) }
+                if let rawTarget { sink(.target(convert(rawTarget)), now) }
+                for (n, v) in rawProbes { sink(.probe(n, convert(v)), now) }
+            }
         case "errors":
             // Fault names (overTemp, sensorLost, noTempRise); anything else is ignored.
             let list = (try? JSONSerialization.jsonObject(with: message.payload) as? [Any]) ?? []
@@ -147,7 +163,9 @@ final class MQTTSmokerService: SmokerService {
             }
         default:
             if key.hasPrefix("probe/"), let n = Int(key.dropFirst("probe/".count)), (1...4).contains(n) {
-                sink(.probe(n, temperature()), now)
+                let value = Double(text)
+                if let value { rawProbes[n] = value } else { rawProbes.removeValue(forKey: n) }
+                sink(.probe(n, value.map(convert)), now)
             }
         }
     }

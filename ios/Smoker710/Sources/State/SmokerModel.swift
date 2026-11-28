@@ -27,9 +27,11 @@ final class SmokerModel {
     @ObservationIgnored private var issueTask: Task<Void, Never>?
     /// Probe targets last sent, so food edits that don't change them send nothing.
     @ObservationIgnored private var sentProbeTargets: [Int: Double]?
+    @ObservationIgnored private var probeMissingSince: [Int: Date] = [:]
 
     private static let sampleSpacing: TimeInterval = 10
     private static let maxSamples = 8_640 // 24 h at 10 s
+    private static let probeHistoryResetAfter: TimeInterval = 30
 
     var isHeating: Bool { relayOn ?? heating }
 
@@ -70,6 +72,38 @@ final class SmokerModel {
         try await service.send(command)
     }
 
+    /// Sets the target temperature, powering the smoker on first if it is off.
+    func setTargetPoweringOn(_ targetF: Double) async throws {
+        let didPowerOn = !powerOn
+        if didPowerOn {
+            try await send(.setPower(true))
+        }
+        do {
+            try await send(.setTarget(targetF))
+        } catch CommandError.rejected(let reason)
+            where didPowerOn
+                && reason.localizedCaseInsensitiveContains("power")
+                && reason.localizedCaseInsensitiveContains("off") {
+            // MQTT acks power-on once queued, before device_state_task applies it;
+            // wait briefly for power telemetry to read true, then retry once.
+            for _ in 0..<40 where !powerOn {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try await send(.setTarget(targetF))
+        }
+    }
+
+    /// Fire-and-forget version of `setTargetPoweringOn`; failures surface in `commandIssue`.
+    func performSetTargetPoweringOn(_ targetF: Double) {
+        Task {
+            do {
+                try await setTargetPoweringOn(targetF)
+            } catch {
+                show(issue: error.localizedDescription)
+            }
+        }
+    }
+
     /// Sends without waiting; a failure shows up in `commandIssue`.
     func perform(_ command: SmokerCommand) {
         Task {
@@ -81,7 +115,7 @@ final class SmokerModel {
         }
     }
 
-    private func show(issue: String) {
+    func show(issue: String) {
         commandIssue = issue
         issueTask?.cancel()
         issueTask = Task {
@@ -105,6 +139,7 @@ final class SmokerModel {
         faults = []
         history = []
         probeHistory = [:]
+        probeMissingSince = [:]
         now = Date()
         commandIssue = nil
     }
@@ -119,7 +154,7 @@ final class SmokerModel {
         case .status: break
         case .chamber(let f):
             chamberF = f
-            recordSample(at: time)
+            if f != nil { recordSample(at: time) }
         case .target(let f): targetF = f
         case .heating(let on): heating = on
         case .relay(let on): relayOn = on
@@ -127,7 +162,16 @@ final class SmokerModel {
         case .door(let open): doorOpen = open
         case .probe(let number, let f):
             probes[number] = f
-            if let f { recordProbe(number, f, at: time) }
+            if let f {
+                probeMissingSince[number] = nil
+                recordProbe(number, f, at: time)
+            } else {
+                let since = probeMissingSince[number] ?? time
+                probeMissingSince[number] = since
+                if time.timeIntervalSince(since) >= Self.probeHistoryResetAfter {
+                    probeHistory.removeValue(forKey: number)
+                }
+            }
         case .pidOutput(let out): pidOutput = out
         case .rssi(let value): rssi = value
         case .faults(let list): faults = list

@@ -5,9 +5,10 @@ import Observation
 /// Sends Wi-Fi settings to a FreeFall 710 over its BLE setup service
 /// (firmware repo `doc/contract.md`, "BLE setup").
 ///
-/// Flow: scan for the setup service, connect, write the network name and password,
-/// write 1 to `apply`, then wait for the `status` notification. The smoker only accepts
-/// the settings within 5 minutes of a press of its Connect key.
+/// Flow: scan for the setup service, connect, subscribe to `status`, then sequentially
+/// write the network name, password, and 1 to `apply`, waiting for the `status`
+/// notification. The smoker only accepts settings within 5 minutes of a 3-second
+/// hold of its Connect key.
 @MainActor
 @Observable
 final class BLEProvisioner: NSObject {
@@ -76,20 +77,17 @@ final class BLEProvisioner: NSObject {
         phase = result
     }
 
-    private func writeAll() {
+    private func startProvisioning() {
         guard let peripheral,
-              let ssidC = characteristics[Self.ssidChar],
-              let passC = characteristics[Self.passwordChar],
-              let applyC = characteristics[Self.applyChar],
+              characteristics[Self.ssidChar] != nil,
+              characteristics[Self.passwordChar] != nil,
+              characteristics[Self.applyChar] != nil,
               let statusC = characteristics[Self.statusChar] else {
             finish(.failed("This smoker doesn't have the setup service. Is it running FreeFall?"))
             return
         }
         phase = .working("Sending Wi-Fi settings…")
         peripheral.setNotifyValue(true, for: statusC)
-        peripheral.writeValue(ssid, for: ssidC, type: .withResponse)
-        peripheral.writeValue(password, for: passC, type: .withResponse)
-        peripheral.writeValue(Data([1]), for: applyC, type: .withResponse)
     }
 }
 
@@ -129,10 +127,21 @@ extension BLEProvisioner: @preconcurrency CBCentralManagerDelegate {
                                     error: Error?) {
         finish(.failed("Couldn't connect: \(error?.localizedDescription ?? "unknown error")."))
     }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral,
+                                    error: Error?) {
+        guard peripheral === self.peripheral, isBusy else { return }
+        self.peripheral = nil
+        finish(.failed("Disconnected from the smoker: \(error?.localizedDescription ?? "connection lost")."))
+    }
 }
 
 extension BLEProvisioner: @preconcurrency CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        if let error {
+            finish(.failed("Bluetooth service lookup failed: \(error.localizedDescription)."))
+            return
+        }
         guard let service = peripheral.services?.first(where: { $0.uuid == Self.service }) else {
             finish(.failed("This smoker doesn't have the setup service. Is it running FreeFall?"))
             return
@@ -143,16 +152,42 @@ extension BLEProvisioner: @preconcurrency CBPeripheralDelegate {
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
                                 error: Error?) {
+        if let error {
+            finish(.failed("Bluetooth setup failed: \(error.localizedDescription)."))
+            return
+        }
         for c in service.characteristics ?? [] { characteristics[c.uuid] = c }
-        writeAll()
+        startProvisioning()
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic,
+                                error: Error?) {
+        guard characteristic.uuid == Self.statusChar else { return }
+        if let error {
+            finish(.failed("Couldn't subscribe to smoker status: \(error.localizedDescription)."))
+            return
+        }
+        guard let ssidC = characteristics[Self.ssidChar] else { return }
+        peripheral.writeValue(ssid, for: ssidC, type: .withResponse)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
                                 error: Error?) {
         if let error {
             finish(.failed("The smoker refused the write: \(error.localizedDescription)."))
-        } else if characteristic.uuid == Self.applyChar {
+            return
+        }
+        switch characteristic.uuid {
+        case Self.ssidChar:
+            guard let passC = characteristics[Self.passwordChar] else { return }
+            peripheral.writeValue(password, for: passC, type: .withResponse)
+        case Self.passwordChar:
+            guard let applyC = characteristics[Self.applyChar] else { return }
+            peripheral.writeValue(Data([1]), for: applyC, type: .withResponse)
+        case Self.applyChar:
             phase = .working("Waiting for the smoker…")
+        default:
+            break
         }
     }
 
@@ -163,7 +198,7 @@ extension BLEProvisioner: @preconcurrency CBPeripheralDelegate {
         if text.hasPrefix("applied") {
             finish(.done("Sent. The smoker is joining the network."))
         } else if text.hasPrefix("press Connect") {
-            finish(.failed("Press Connect (the Down key) on the smoker, then send again within 5 minutes."))
+            finish(.failed("Hold Connect (the Down key) on the smoker for 3 seconds until it shows PAIR, then send again within 5 minutes."))
         } else if !text.hasPrefix("ready") {
             finish(.failed("The smoker said: \(text)"))
         }

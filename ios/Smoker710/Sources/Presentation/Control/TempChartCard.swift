@@ -39,10 +39,11 @@ struct TempChartCard: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, minHeight: 200)
             } else {
+                let minTemp = samples.map(\.temp).min() ?? 0
                 Chart {
                     ForEach(samples) { sample in
                         AreaMark(x: .value("Time", sample.time),
-                                 yStart: .value("Base", samples.map(\.temp).min() ?? 0),
+                                 yStart: .value("Base", minTemp),
                                  yEnd: .value("°F", sample.temp))
                             .foregroundStyle(LinearGradient(colors: [.orange.opacity(0.25), .clear],
                                                             startPoint: .top, endPoint: .bottom))

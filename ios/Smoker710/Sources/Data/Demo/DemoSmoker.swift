@@ -69,6 +69,7 @@ final class DemoSmoker: SmokerService {
         try await Task.sleep(for: .milliseconds(150)) // a little radio latency
         switch command {
         case .setTarget(let f):
+            guard powerOn else { throw CommandError.rejected("power off") }
             targetF = min(max(f, 100), 275)
         case .setPower(let on):
             powerOn = on
