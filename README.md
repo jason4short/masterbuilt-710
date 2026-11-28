@@ -5,7 +5,7 @@ cloud: our own firmware with PID temperature control, local MQTT, an iOS app and
 push notifications.
 
 **Status (2026-11-27): running our firmware in the smoker.** FreeFall 710
-(`freefall_800/`, branch `electric_710`, latest `50aed77`) is installed and heating
+([freefall-710](https://github.com/jason4short/freefall-710), branch `electric_710`) is installed and heating
 under PID. The app talks to it directly or over MQTT, and the Mac sends push
 notifications through ntfy. Remaining work is under [Open items](#open-items).
 
@@ -31,7 +31,7 @@ notifications through ntfy. Remaining work is under [Open items](#open-items).
   * 5-pin header: 1 = 3.3 V, 2 = GND, 3 = BOOT (IO0), 4 = TXD0, 5 = RXD0 (square pad).
 * **Power board** `ZH-PCB-332301-P-V03`, mains: relay RY1 switches the element.
   No thermal fuse on the board.
-* Full pin map with evidence: `freefall_800/doc/electric_710.md`. Highlights:
+* Full pin map with evidence: [`doc/electric_710.md`](https://github.com/jason4short/freefall-710/blob/electric_710/doc/electric_710.md). Highlights:
 
 | Function | Pin / detail |
 |---|---|
@@ -84,7 +84,7 @@ esp-hal + Embassy): **<https://github.com/jason4short/freefall-710>**, branch
   setpoint clamped 100–275 °F, panic forces the relay off, **RTC watchdog**
   (heater task must run every second or the chip resets).
 * **MQTT** (`src/network/mqtt.rs`): telemetry and commands per
-  `freefall_800/doc/contract.md`, last will, keepalive pings, **Home Assistant
+  [`doc/contract.md`](https://github.com/jason4short/freefall-710/blob/electric_710/doc/contract.md), last will, keepalive pings, **Home Assistant
   auto-discovery**, `heap` and `net` diagnostics.
 * **Local arm**: remote power-on (MQTT or HTTP) is refused until a key is pressed
   on the smoker after each start.
@@ -114,7 +114,7 @@ FREEFALL_HEATER_ENABLE=1 MQTT_HOST=<broker-ip> ./ota.sh -m electric_710 freefall
 ```
 
 * Without `FREEFALL_HEATER_ENABLE=1` the relay output is compiled out (bench builds).
-* Simulator tests (203 pass), from `freefall_800/sim`:
+* Simulator tests (203 pass), from the firmware repo's `sim/`:
   `FREEFALL_MODEL=gravity_800 cargo test --target aarch64-apple-darwin --config 'target.aarch64-apple-darwin.rustflags=["--cfg","freefall_sim"]'`
 * **Serial recovery** (header): espflash's flasher clashes, so use esptool with
   images from `espflash save-image --merge`; a background loop of single-connection
@@ -143,9 +143,8 @@ FREEFALL_HEATER_ENABLE=1 MQTT_HOST=<broker-ip> ./ota.sh -m electric_710 freefall
 
 Fitted oven model (1 °C RMS on run 1): ~800 J/K element behind ~4.5 W/K, ~4.8
 kJ/K cabinet, sensor lag ~75 s, heat loss ~4.3 W/°C (about 35% more when hot).
-The door cut-off works (relay off within 2 s). Logs from these runs are in the
-session scratchpad; the thermal bench sim is `freefall_800/tools/thermal_bench.html`
-(published as an artifact).
+The door cut-off works (relay off within 2 s). Logs of runs 1 and 3, the fitting
+and gain-sweep tools and the thermal bench sim are in [`tools/`](https://github.com/jason4short/freefall-710/blob/electric_710/tools) of the firmware repo.
 
 ---
 
@@ -180,7 +179,7 @@ The app also does BLE WiFi setup and shows a red banner for heater faults.
 * **Limits**: needs the Mac awake. The Mac's **WireGuard VPN blocks phone↔Mac
   traffic**, so MQTT mode from the phone fails while it's on (Direct mode is unaffected).
 
-### Topics (`masterbuilt/710/…`, see `freefall_800/doc/contract.md`)
+### Topics (`masterbuilt/710/…`, see [`doc/contract.md`](https://github.com/jason4short/freefall-710/blob/electric_710/doc/contract.md))
 
 Telemetry (retained): `status`, `temp`, `target`, `heating`, `relay`, `power`,
 `door`, `probe/1..4`, `pid`, `timer/current`, `timer/target`, `rssi`, `errors`,

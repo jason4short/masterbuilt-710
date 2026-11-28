@@ -59,7 +59,7 @@ enum CommandError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .notConnected: "Not connected to the smoker."
-        case .noResponse: "The smoker didn't confirm. The stock firmware can't take commands."
+        case .noResponse: "The smoker didn't confirm in time. Is it online?"
         case .rejected(let reason): "The smoker refused: \(reason)."
         }
     }

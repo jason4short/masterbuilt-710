@@ -1,14 +1,12 @@
 import Foundation
 
-/// Talks to the smoker through a LAN broker, per freefall_800/doc/contract.md.
+/// Talks to the smoker through a LAN broker, per the contract in the firmware repo:
+/// https://github.com/jason4short/freefall-710/blob/electric_710/doc/contract.md
 ///
 /// Telemetry: plain-text retained topics under the root (`temp`, `target`, `probe/2`, ...).
 /// Commands: `<root>/set/<name>` with `{"id": "...", "value": ...}`; the smoker answers on
 /// `<root>/ack` with `{"id": "...", "ok": true}` or `{"id": "...", "ok": false, "error": "..."}`.
 /// `send` waits for that ack, or fails after 5 s.
-///
-/// Today the cloud bridge (mb_mqtt_bridge.py) publishes the telemetry but nothing answers
-/// commands, so they time out until the smoker runs FreeFall.
 final class MQTTSmokerService: SmokerService {
     private let client: MQTTClient
     private let root: String
@@ -130,7 +128,7 @@ final class MQTTSmokerService: SmokerService {
         case "temp":
             if let f = temperature() { sink(.chamber(f), now) }
         case "target":
-            // The stock firmware reports 0 when it's off.
+            // The firmware reports 0 when it's off or has no setpoint.
             sink(.target((Double(text) ?? 0) > 0 ? temperature() : nil), now)
         case "heating": sink(.heating(text == "true"), now)
         case "relay": sink(.relay(text == "true"), now)
@@ -139,7 +137,7 @@ final class MQTTSmokerService: SmokerService {
         case "rssi": if let value = Int(text) { sink(.rssi(value), now) }
         case "unit": unitIsC = text == "C"
         case "errors":
-            // FreeFall sends fault names; the stock bridge sends numeric flags, which mean nothing here.
+            // Fault names (overTemp, sensorLost, noTempRise); anything else is ignored.
             let list = (try? JSONSerialization.jsonObject(with: message.payload) as? [Any]) ?? []
             sink(.faults(list.compactMap { $0 as? String }), now)
         case "pid":

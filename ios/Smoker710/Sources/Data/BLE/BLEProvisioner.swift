@@ -3,7 +3,7 @@ import Foundation
 import Observation
 
 /// Sends Wi-Fi settings to a FreeFall 710 over its BLE setup service
-/// (`freefall_800/doc/contract.md`, "BLE setup").
+/// (firmware repo `doc/contract.md`, "BLE setup").
 ///
 /// Flow: scan for the setup service, connect, write the network name and password,
 /// write 1 to `apply`, then wait for the `status` notification. The smoker only accepts
