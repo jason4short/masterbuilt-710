@@ -1,0 +1,32 @@
+name: Smoker710
+options:
+  bundleIdPrefix: local.masterbuilt
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Smoker710:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: Smoker
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocalNetworkUsageDescription: Connects to the MQTT broker on your local network to talk to the smoker.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSBluetoothAlwaysUsageDescription: Sends your Wi-Fi network name and password to the smoker during setup.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.masterbuilt.Smoker710
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic

@@ -1,0 +1,183 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @Environment(CookConfig.self) private var config
+    @Environment(SmokerModel.self) private var model
+    @Environment(AlarmEngine.self) private var alarms
+    @State private var provisioner = BLEProvisioner()
+
+    var body: some View {
+        @Bindable var config = config
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Source", selection: $config.connectionMode) {
+                        Text("Demo").tag(ConnectionMode.demo)
+                        Text("Direct").tag(ConnectionMode.direct)
+                        Text("MQTT").tag(ConnectionMode.mqtt)
+                    }
+                    .pickerStyle(.segmented)
+                    LabeledContent("Status") { StatusPill(status: model.status) }
+                    if config.connectionMode == .direct {
+                        TextField("Smoker address", text: $config.directHost)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                    }
+                    if config.connectionMode == .mqtt {
+                        TextField("Broker host", text: $config.broker.host)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                        LabeledContent("Port") {
+                            TextField("1883", value: $config.broker.port, format: .number.grouping(.never))
+                                .keyboardType(.numberPad)
+                                .multilineTextAlignment(.trailing)
+                        }
+                        TextField("Username (optional)", text: $config.broker.username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        SecureField("Password (optional)", text: $config.brokerPassword)
+                        TextField("Topic root", text: $config.broker.topicRoot)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    Button("Reconnect") { model.connect(config: config) }
+                } header: {
+                    Text("Connection")
+                } footer: {
+                    switch config.connectionMode {
+                    case .demo: Text("Demo runs a simulated smoker on the phone.")
+                    case .direct: Text("Talks straight to the smoker on your home Wi-Fi, no laptop or broker needed. Use freefall710.local or its IP address. PID gains need MQTT.")
+                    case .mqtt: Text("Through an MQTT broker (your Mac today, a Raspberry Pi or Home Assistant later). Works with Home Assistant too.")
+                    }
+                }
+
+                Section {
+                    TextField("Network name (SSID)", text: $config.wifiSSID)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Password", text: $config.wifiPassword)
+                    Button {
+                        provisioner.send(ssid: config.wifiSSID, password: config.wifiPassword)
+                    } label: {
+                        if case .working(let step) = provisioner.phase {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text(step)
+                            }
+                        } else {
+                            Text("Send to smoker over Bluetooth")
+                        }
+                    }
+                    .disabled(provisioner.isBusy || config.wifiSSID.isEmpty)
+                    switch provisioner.phase {
+                    case .done(let message):
+                        Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .failed(let message):
+                        Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    default:
+                        EmptyView()
+                    }
+                } header: {
+                    Text("Smoker Wi-Fi")
+                } footer: {
+                    Text("Press Connect (the Down key) on the smoker first; it accepts new settings for 5 minutes after that. The password is stored in the Keychain and sent only over Bluetooth.")
+                }
+
+                Section {
+                    if config.connectionMode == .demo {
+                        Picker("Controller", selection: $config.pid.mode) {
+                            Text("PID").tag(ControllerMode.pid)
+                            Text("On/off (stock)").tag(ControllerMode.onOff)
+                        }
+                    }
+                    if config.pid.mode == .pid || config.connectionMode != .demo {
+                        gainRow("Kp", unit: "%/°F", value: $config.pid.kp)
+                        gainRow("Ki", unit: "%/°F·min", value: $config.pid.ki)
+                        gainRow("Kd", unit: "%·min/°F", value: $config.pid.kd)
+                    }
+                    if config.connectionMode == .demo {
+                        if config.pid.mode == .pid {
+                            Stepper(value: $config.pid.windowS, in: 30...600, step: 10) {
+                                LabeledContent("Window", value: "\(Int(config.pid.windowS)) s")
+                            }
+                        }
+                        Stepper(value: $config.pid.minSwitchS, in: 5...120, step: 5) {
+                            LabeledContent("Minimum relay switch", value: "\(Int(config.pid.minSwitchS)) s")
+                        }
+                    }
+                    if config.pid != PIDSettings() {
+                        Button("Reset to tuned defaults") { config.pid = PIDSettings() }
+                    }
+                    if config.connectionMode == .mqtt {
+                        Button("Send to smoker") { model.perform(.setPID(config.pid)) }
+                    }
+                } header: {
+                    Text("Temperature control")
+                } footer: {
+                    if config.connectionMode == .mqtt {
+                        Text("FreeFall runs a PID on a 120 s relay window with a 10 s minimum on and off time. Only the gains can be changed. Defaults are Kp 3, Ki 0.35, Kd 5 (tuned on this smoker).")
+                    } else {
+                        Text("The element is on a relay, so PID output becomes time-proportioning: the relay is on for that % of each window. Demo mode uses changes right away.")
+                    }
+                }
+
+                Section("Alarms") {
+                    Toggle("Wood chip refill reminder", isOn: $config.alarms.smokeTrayEnabled)
+                    if config.alarms.smokeTrayEnabled {
+                        Stepper(value: $config.alarms.smokeTrayMinutes, in: 10...120, step: 5) {
+                            LabeledContent("Every", value: "\(Int(config.alarms.smokeTrayMinutes)) min")
+                        }
+                    }
+                    Stepper(value: $config.alarms.defaultNearOffsetF, in: 2...30, step: 1) {
+                        LabeledContent("Almost-done warning", value: "\(config.alarms.defaultNearOffsetF.degrees) before")
+                    }
+                    Toggle("Keep warm when all food is done", isOn: $config.alarms.keepWarmEnabled)
+                    if config.alarms.keepWarmEnabled {
+                        Stepper(value: $config.alarms.keepWarmF, in: 140...180, step: 5) {
+                            LabeledContent("Hold at", value: "\(config.alarms.keepWarmF.degrees)F")
+                        }
+                    }
+                }
+
+                if config.connectionMode == .demo {
+                    Section("Demo") {
+                        Picker("Speed", selection: $config.demo.speed) {
+                            ForEach([1.0, 10, 20, 60], id: \.self) { Text("\(Int($0))×").tag($0) }
+                        }
+                        Stepper(value: $config.demo.ambientF, in: 0...100, step: 5) {
+                            LabeledContent("Outside", value: "\(config.demo.ambientF.degrees)F")
+                        }
+                        Button("Open the door for 2 minutes") { model.perform(.openDoor(seconds: 120)) }
+                        Button("Restart simulation", role: .destructive) { model.connect(config: config) }
+                    }
+                }
+
+                Section("About") {
+                    LabeledContent("Version",
+                                   value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                    LabeledContent("Topics", value: "\(config.broker.topicRoot)/#")
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle("Settings")
+            .onChange(of: config.connectionMode) { model.connect(config: config) }
+            .onChange(of: config.alarms) { alarms.rescheduleSmokeTray() }
+        }
+    }
+
+    private func gainRow(_ title: String, unit: String, value: Binding<Double>) -> some View {
+        LabeledContent(title) {
+            HStack(spacing: 6) {
+                TextField(title, value: value, format: .number.precision(.fractionLength(0...3)))
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: 80)
+                Text(unit)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}

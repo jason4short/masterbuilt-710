@@ -1,0 +1,30 @@
+# Whitelist: everything is ignored except the paths below. This folder also holds
+# flash backups, traffic captures, decompiled firmware and logs that must never be
+# published; they stay out because they are never listed here.
+/*
+!/.gitignore
+!/README.md
+!/ROADMAP.md
+
+!/ios/
+/ios/*
+!/ios/Smoker710/
+/ios/Smoker710/*
+!/ios/Smoker710/Sources/
+!/ios/Smoker710/project.yml
+!/ios/Smoker710/deploy.sh
+
+!/notify/
+/notify/*
+!/notify/ntfy_watch.py
+
+!/tools/
+/tools/*
+!/tools/robust_read.py
+!/tools/esp_app2elf.py
+
+!/mqtt/
+/mqtt/*
+!/mqtt/mosquitto.conf.example
+
+.DS_Store

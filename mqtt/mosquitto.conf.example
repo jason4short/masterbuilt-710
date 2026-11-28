@@ -1,0 +1,7 @@
+# Copy to mosquitto.conf and set persistence_location.
+# Local broker for the smoker project. LAN only, no auth yet.
+listener 1883 0.0.0.0
+allow_anonymous true
+persistence true
+persistence_location /path/to/masterbuilt-710/mqtt/
+log_dest stdout
