@@ -49,14 +49,15 @@ struct SettingsView: View {
                     TextField("Username (optional)", text: $config.broker.username)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField("Password (optional)", text: $config.brokerPassword)
+                    RevealableSecureField(title: "Password (optional)", text: $config.brokerPassword)
                     TextField("Topic root", text: $config.broker.topicRoot)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     Button {
                         brokerProvisioner.sendBroker(host: config.broker.host, port: config.broker.port,
                                                      username: config.broker.username,
-                                                     password: config.brokerPassword)
+                                                     password: config.brokerPassword,
+                                                     smokerHost: config.directHost)
                     } label: {
                         if case .working(let step) = brokerProvisioner.phase {
                             HStack(spacing: 8) {
@@ -64,7 +65,7 @@ struct SettingsView: View {
                                 Text(step)
                             }
                         } else {
-                            Text("Send broker to smoker over Bluetooth")
+                            Text("Send broker to smoker")
                         }
                     }
                     .disabled(brokerProvisioner.isBusy || config.broker.host.isEmpty)
@@ -79,14 +80,14 @@ struct SettingsView: View {
                 } header: {
                     Text("Home Assistant / MQTT broker")
                 } footer: {
-                    Text("The broker the smoker publishes to and the app uses in MQTT mode. Sending it to the smoker needs the Connect hold first (HOLD → TO → PAIR), the same as Wi-Fi. The smoker takes an IP address, not a name.")
+                    Text("The broker the smoker publishes to and the app uses in MQTT mode. Sending it to the smoker needs the Connect hold first (HOLD → TO → PAIR). It goes over Wi-Fi to the smoker address above, or Bluetooth if that fails. The smoker takes an IP address, not a name.")
                 }
 
                 Section {
                     TextField("Network name (SSID)", text: $config.wifiSSID)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    SecureField("Password", text: $config.wifiPassword)
+                    RevealableSecureField(title: "Password", text: $config.wifiPassword)
                     Button {
                         provisioner.send(ssid: config.wifiSSID, password: config.wifiPassword)
                     } label: {
@@ -211,6 +212,35 @@ struct SettingsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+}
+
+/// A password field with an eye button to show what was typed.
+private struct RevealableSecureField: View {
+    let title: String
+    @Binding var text: String
+    @State private var revealed = false
+
+    var body: some View {
+        HStack {
+            Group {
+                if revealed {
+                    TextField(title, text: $text)
+                } else {
+                    SecureField(title, text: $text)
+                }
+            }
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            Button {
+                revealed.toggle()
+            } label: {
+                Image(systemName: revealed ? "eye.slash" : "eye")
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(revealed ? "Hide password" : "Show password")
         }
     }
 }

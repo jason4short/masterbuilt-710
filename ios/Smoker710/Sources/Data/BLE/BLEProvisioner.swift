@@ -95,6 +95,46 @@ final class BLEProvisioner: NSObject {
         ], done: "Sent. The smoker will connect to \(host).")
     }
 
+    /// Points the smoker at a broker over the home network first (`POST /api/broker`,
+    /// same Connect-hold rule as BLE), falling back to Bluetooth only if the smoker
+    /// can't be reached that way.
+    func sendBroker(host: String, port: Int, username: String, password: String, smokerHost: String) {
+        guard !isBusy else { return }
+        var trimmed = smokerHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        for prefix in ["http://", "https://"] where trimmed.lowercased().hasPrefix(prefix) {
+            trimmed = String(trimmed.dropFirst(prefix.count))
+        }
+        trimmed = trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard !trimmed.isEmpty, let url = URL(string: "http://\(trimmed)/api/broker") else {
+            sendBroker(host: host, port: port, username: username, password: password)
+            return
+        }
+        phase = .working("Sending to the smoker over Wi-Fi…")
+        Task { [weak self] in
+            var request = URLRequest(url: url, timeoutInterval: 5)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try? JSONSerialization.data(withJSONObject: [
+                "host": host.trimmingCharacters(in: .whitespaces), "port": port,
+                "user": username, "password": password,
+            ])
+            let result = try? await URLSession.shared.data(for: request)
+            guard let self else { return }
+            guard let (data, response) = result, let http = response as? HTTPURLResponse else {
+                // Not reachable on the network: try Bluetooth.
+                self.phase = .idle
+                self.sendBroker(host: host, port: port, username: username, password: password)
+                return
+            }
+            let text = String(decoding: data, as: UTF8.self)
+            switch http.statusCode {
+            case 200: self.phase = .done("Sent. The smoker will connect to \(host).")
+            case 403: self.phase = .failed("Hold Connect (the Down key) on the smoker for 3 seconds until it shows PAIR, then send again within 5 minutes.")
+            default: self.phase = .failed("The smoker said: \(text.isEmpty ? "HTTP \(http.statusCode)" : text)")
+            }
+        }
+    }
+
     private func start(writes: [(CBUUID, Data)], done: String) {
         pending = writes
         doneMessage = done
