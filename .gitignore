@@ -16,6 +16,10 @@
 !/ios/Smoker710/deploy.sh
 !/ios/Smoker710/README.md
 
+!/homeassistant/
+/homeassistant/*
+!/homeassistant/automations.json
+
 !/notify/
 /notify/*
 !/notify/ntfy_watch.py

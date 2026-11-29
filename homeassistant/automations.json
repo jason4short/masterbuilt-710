@@ -1,0 +1,226 @@
+[
+  {
+    "id": "smoker_probe_near",
+    "alias": "Smoker: probe almost done",
+    "description": "A probe is within 10 °F of its target (targets live on the smoker: number.smoker_probe_N_target).",
+    "mode": "parallel",
+    "triggers": [
+      {
+        "trigger": "template",
+        "id": "1",
+        "value_template": "{% set t = states('number.patio_smoker_probe_1_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_1') | float(-999) >= t - 10 }}"
+      },
+      {
+        "trigger": "template",
+        "id": "2",
+        "value_template": "{% set t = states('number.patio_smoker_probe_2_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_2') | float(-999) >= t - 10 }}"
+      },
+      {
+        "trigger": "template",
+        "id": "3",
+        "value_template": "{% set t = states('number.patio_smoker_probe_3_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_3') | float(-999) >= t - 10 }}"
+      },
+      {
+        "trigger": "template",
+        "id": "4",
+        "value_template": "{% set t = states('number.patio_smoker_probe_4_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_4') | float(-999) >= t - 10 }}"
+      }
+    ],
+    "conditions": [],
+    "actions": [
+      {
+        "action": "notify.send_message",
+        "target": {
+          "entity_id": "notify.smoker"
+        },
+        "data": {
+          "title": "Probe {{ trigger.id }} almost done",
+          "message": "Probe {{ trigger.id }} at {{ states('sensor.smoker_probe_' ~ trigger.id) | float(0) | round(0) }}°F, target {{ states('number.patio_smoker_probe_' ~ trigger.id ~ '_target') | float(0) | round(0) }}°F."
+        }
+      }
+    ]
+  },
+  {
+    "id": "smoker_probe_done",
+    "alias": "Smoker: probe done",
+    "description": "A probe reached its target.",
+    "mode": "parallel",
+    "triggers": [
+      {
+        "trigger": "template",
+        "id": "1",
+        "value_template": "{% set t = states('number.patio_smoker_probe_1_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_1') | float(-999) >= t }}"
+      },
+      {
+        "trigger": "template",
+        "id": "2",
+        "value_template": "{% set t = states('number.patio_smoker_probe_2_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_2') | float(-999) >= t }}"
+      },
+      {
+        "trigger": "template",
+        "id": "3",
+        "value_template": "{% set t = states('number.patio_smoker_probe_3_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_3') | float(-999) >= t }}"
+      },
+      {
+        "trigger": "template",
+        "id": "4",
+        "value_template": "{% set t = states('number.patio_smoker_probe_4_target') | float(0) %}{{ t > 0 and states('sensor.smoker_probe_4') | float(-999) >= t }}"
+      }
+    ],
+    "conditions": [],
+    "actions": [
+      {
+        "action": "notify.send_message",
+        "target": {
+          "entity_id": "notify.smoker"
+        },
+        "data": {
+          "title": "Probe {{ trigger.id }} done",
+          "message": "Probe {{ trigger.id }} reached {{ states('sensor.smoker_probe_' ~ trigger.id) | float(0) | round(0) }}°F."
+        }
+      }
+    ]
+  },
+  {
+    "id": "smoker_door_open",
+    "alias": "Smoker: door left open",
+    "description": "Door open 2 minutes while the smoker is on (the heater is off while it's open).",
+    "mode": "single",
+    "triggers": [
+      {
+        "trigger": "state",
+        "entity_id": "binary_sensor.smoker_door",
+        "to": "on",
+        "for": "00:02:00"
+      }
+    ],
+    "conditions": [
+      {
+        "condition": "state",
+        "entity_id": "switch.smoker_power",
+        "state": "on"
+      }
+    ],
+    "actions": [
+      {
+        "action": "notify.send_message",
+        "target": {
+          "entity_id": "notify.smoker"
+        },
+        "data": {
+          "title": "Door open",
+          "message": "The smoker door has been open for 2 minutes; the heater is off while it's open."
+        }
+      }
+    ]
+  },
+  {
+    "id": "smoker_offline_cooking",
+    "alias": "Smoker: offline while cooking",
+    "description": "No contact for 15 minutes after it was on. Short dropouts aren't worth a ping.",
+    "mode": "single",
+    "triggers": [
+      {
+        "trigger": "state",
+        "entity_id": "switch.smoker_power",
+        "from": "on",
+        "to": "unavailable",
+        "for": "00:15:00"
+      }
+    ],
+    "conditions": [],
+    "actions": [
+      {
+        "action": "notify.send_message",
+        "target": {
+          "entity_id": "notify.smoker"
+        },
+        "data": {
+          "title": "Smoker offline",
+          "message": "No contact for 15 minutes while cooking. The smoker keeps running on its own; check it when you can."
+        }
+      }
+    ]
+  },
+  {
+    "id": "smoker_at_temp",
+    "alias": "Smoker: at temperature",
+    "description": "Chamber within 5 °F of the setpoint while on.",
+    "mode": "single",
+    "triggers": [
+      {
+        "trigger": "template",
+        "value_template": "{% set s = states('number.smoker_setpoint') | float(0) %}{{ is_state('switch.smoker_power', 'on') and s > 0 and states('sensor.smoker_chamber') | float(0) >= s - 5 }}"
+      }
+    ],
+    "conditions": [],
+    "actions": [
+      {
+        "action": "notify.send_message",
+        "target": {
+          "entity_id": "notify.smoker"
+        },
+        "data": {
+          "title": "Smoker at temperature",
+          "message": "Chamber {{ states('sensor.smoker_chamber') | float(0) | round(0) }}°F (set {{ states('number.smoker_setpoint') | float(0) | round(0) }}°F). Food can go in."
+        }
+      }
+    ]
+  },
+  {
+    "id": "smoker_temp_drop",
+    "alias": "Smoker: temperature dropped",
+    "description": "Chamber 25 °F under the setpoint for 5 minutes with the door closed.",
+    "mode": "single",
+    "triggers": [
+      {
+        "trigger": "template",
+        "for": "00:05:00",
+        "value_template": "{% set s = states('number.smoker_setpoint') | float(0) %}{{ is_state('switch.smoker_power', 'on') and is_state('binary_sensor.smoker_door', 'off') and s > 0 and states('sensor.smoker_chamber') | float(999) < s - 25 }}"
+      }
+    ],
+    "conditions": [],
+    "actions": [
+      {
+        "action": "notify.send_message",
+        "target": {
+          "entity_id": "notify.smoker"
+        },
+        "data": {
+          "title": "Smoker temperature dropped",
+          "message": "Chamber {{ states('sensor.smoker_chamber') | float(0) | round(0) }}°F, set {{ states('number.smoker_setpoint') | float(0) | round(0) }}°F."
+        }
+      }
+    ]
+  },
+  {
+    "id": "smoker_fault",
+    "alias": "Smoker: heater fault",
+    "description": "The firmware latched a heater fault; the heater stays off until power-off.",
+    "mode": "single",
+    "triggers": [
+      {
+        "trigger": "state",
+        "entity_id": "sensor.patio_smoker_fault"
+      }
+    ],
+    "conditions": [
+      {
+        "condition": "template",
+        "value_template": "{{ trigger.to_state.state not in ['none', 'unknown', 'unavailable', ''] }}"
+      }
+    ],
+    "actions": [
+      {
+        "action": "notify.send_message",
+        "target": {
+          "entity_id": "notify.smoker"
+        },
+        "data": {
+          "title": "Smoker fault",
+          "message": "{{ {'overTemp': 'Over temperature', 'sensorLost': 'Chamber sensor lost', 'noTempRise': 'No heat (element or relay?)'}.get(trigger.to_state.state, trigger.to_state.state) }}. The heater is off until you power the smoker off."
+        }
+      }
+    ]
+  }
+]
