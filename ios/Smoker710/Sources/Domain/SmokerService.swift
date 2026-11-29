@@ -36,6 +36,9 @@ enum Telemetry {
     case power(Bool)
     case door(open: Bool)
     case probe(Int, Double?)
+    /// Done temperatures (°F) the smoker holds, by jack 1...4. The smoker is the
+    /// source of truth: a target set on its panel shows up here.
+    case probeTargets([Int: Double])
     case pidOutput(Double)
     case rssi(Int)
     /// Latched heater faults (FreeFall `errors` topic). Empty when healthy.

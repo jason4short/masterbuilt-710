@@ -1,18 +1,27 @@
 import Foundation
 
 /// Talks straight to the smoker's own web API on the home network, with no broker:
-/// polls `GET /api/status` every 2 s and sends `POST /api/control`.
+/// polls `GET /api/status` every 10 s and sends `POST /api/control`.
 ///
 /// Same firmware rules as MQTT: remote power-on needs a key press on the smoker since
 /// it last started (the smoker answers 403), and a setpoint is refused while it's off.
-/// PID gains only travel over MQTT for now.
+/// The smoker also refuses probe targets while it's off, so they're kept here and
+/// sent again whenever it powers on. PID gains go to `POST /api/pid`, which takes
+/// the same message as MQTT `set/pid`.
 final class DirectSmokerService: SmokerService {
     private let base: URL?
     private let sink: TelemetrySink
     private var poll: Task<Void, Never>?
     private let session: URLSession
+    /// Done temperatures (°F) by jack 1...4 that the smoker should hold.
+    private var probeTargets: [Int: Double]?
+    /// Power state at the last poll, to resend probe targets when it turns on.
+    private var wasPowered = false
+    /// Bumped on every probe-target send; a poll that overlapped one carries old
+    /// targets and must not report them (they would undo the edit).
+    private var probeSends = 0
 
-    private static let interval: Duration = .seconds(2)
+    private static let interval: Duration = .seconds(10)
     /// Missed polls in a row before the smoker counts as offline.
     private static let offlineAfter = 3
 
@@ -57,17 +66,26 @@ final class DirectSmokerService: SmokerService {
 
     func send(_ command: SmokerCommand) async throws {
         let body: [String: Any]
+        var path = "api/control"
         switch command {
+        case .setProbeTargets(let targets):
+            probeTargets = targets
+            guard wasPowered else { return } // sent when the smoker powers on
+            probeSends += 1
+            body = Self.probeBody(targets)
         case .setTarget(let f):
             body = ["set_temp_c": (f - 32) * 5 / 9]
         case .setPower(let on):
             body = ["power_on": on]
-        case .setPID:
-            throw CommandError.rejected("PID gains can only be sent over MQTT")
-        case .openDoor, .setProbeTargets:
-            return // probe targets feed the MQTT notification watcher; no broker here
+        case .setPID(let pid):
+            // The firmware's window and minimum pulse are fixed; only gains travel.
+            path = "api/pid"
+            let id = String(UUID().uuidString.prefix(8)).lowercased()
+            body = ["id": id, "value": ["mode": "pid", "kp": pid.kp, "ki": pid.ki, "kd": pid.kd]]
+        case .openDoor:
+            return
         }
-        guard let url = base?.appending(path: "api/control") else { throw CommandError.notConnected }
+        guard let url = base?.appending(path: path) else { throw CommandError.notConnected }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -86,12 +104,22 @@ final class DirectSmokerService: SmokerService {
         _ = await fetchStatus() // show the change right away
     }
 
+    /// `probe_set_temp_c` keyed "0"..."3" in °C; null clears a jack.
+    private static func probeBody(_ targets: [Int: Double]) -> [String: Any] {
+        var probes: [String: Any] = [:]
+        for n in 1...4 {
+            probes[String(n - 1)] = targets[n].map { ($0 - 32) * 5 / 9 } ?? NSNull()
+        }
+        return ["probe_set_temp_c": probes]
+    }
+
     // MARK: Status
 
     private struct Status: Decodable {
         let current_temp_c: Double?
         let set_temp_c: Double?
         let probe_temp_c: [Double?]
+        let probe_set_temp_c: [Double?]?
         let power_on: Bool
         let lid_open: Bool
         let heater: Heater?
@@ -106,6 +134,7 @@ final class DirectSmokerService: SmokerService {
 
     /// One poll. Returns whether the smoker answered.
     private func fetchStatus() async -> Bool {
+        let sendsBefore = probeSends
         guard let url = base?.appending(path: "api/status") else { return false }
         guard let (data, response) = try? await session.data(from: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
@@ -121,6 +150,19 @@ final class DirectSmokerService: SmokerService {
         for (i, probe) in status.probe_temp_c.prefix(4).enumerated() {
             sink(.probe(i + 1, probe.map(toF)), now)
         }
+        if status.power_on && !wasPowered, let targets = probeTargets {
+            // Just powered on: push the targets set while it was off, and skip this
+            // poll's (stale) targets so they don't overwrite the app's.
+            wasPowered = true
+            Task { [weak self] in try? await self?.send(.setProbeTargets(targets)) }
+        } else if status.power_on, sendsBefore == probeSends, let set = status.probe_set_temp_c {
+            var targets: [Int: Double] = [:]
+            for (i, c) in set.prefix(4).enumerated() {
+                if let c { targets[i + 1] = toF(c) }
+            }
+            sink(.probeTargets(targets), now)
+        }
+        wasPowered = status.power_on
         if let heater = status.heater {
             sink(.relay(heater.relay), now)
             sink(.pidOutput(heater.duty), now)

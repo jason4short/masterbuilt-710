@@ -26,6 +26,9 @@ struct Smoker710App: App {
                 .environment(alarms)
                 .tint(.orange)
                 .onChange(of: config.foods) { model.syncProbeTargets(config.foods) }
+                .onChange(of: model.smokerProbeTargets) {
+                    if let held = model.smokerProbeTargets { config.adoptSmokerProbeTargets(held) }
+                }
                 .task {
                     model.connect(config: config)
                     model.syncProbeTargets(config.foods)

@@ -12,6 +12,9 @@ final class SmokerModel {
     private(set) var powerOn = false
     private(set) var doorOpen = false
     private(set) var probes: [Int: Double] = [:]
+    /// Probe targets (°F) the smoker reports holding; nil if this connection doesn't
+    /// report them (MQTT, demo) or hasn't yet.
+    private(set) var smokerProbeTargets: [Int: Double]?
     private(set) var pidOutput: Double?
     private(set) var rssi: Int?
     /// Latched heater faults reported by the firmware; the heater stays off until power-off.
@@ -63,6 +66,8 @@ final class SmokerModel {
         }
         guard targets != sentProbeTargets else { return }
         sentProbeTargets = targets
+        // Already what the smoker holds (e.g. just adopted from its panel): nothing to send.
+        if let held = smokerProbeTargets, Self.sameTargets(targets, held) { return }
         Task { try? await service?.send(.setProbeTargets(targets)) }
     }
 
@@ -134,6 +139,7 @@ final class SmokerModel {
         powerOn = false
         doorOpen = false
         probes = [:]
+        smokerProbeTargets = nil
         pidOutput = nil
         rssi = nil
         faults = []
@@ -172,10 +178,17 @@ final class SmokerModel {
                     probeHistory.removeValue(forKey: number)
                 }
             }
+        case .probeTargets(let targets):
+            if smokerProbeTargets.map({ Self.sameTargets(targets, $0) }) != true { smokerProbeTargets = targets }
         case .pidOutput(let out): pidOutput = out
         case .rssi(let value): rssi = value
         case .faults(let list): faults = list
         }
+    }
+
+    /// Equal to the whole degree: the smoker stores °C, so °F round-trips aren't exact.
+    static func sameTargets(_ a: [Int: Double], _ b: [Int: Double]) -> Bool {
+        a.mapValues { $0.rounded() } == b.mapValues { $0.rounded() }
     }
 
     private func recordSample(at time: Date) {

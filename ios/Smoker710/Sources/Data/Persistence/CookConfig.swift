@@ -22,7 +22,7 @@ final class CookConfig {
     private struct Stored: Codable {
         var presets = Preset.defaults
         var foods: [FoodItem] = []
-        var connectionMode = ConnectionMode.demo
+        var connectionMode = ConnectionMode.direct
         var broker = BrokerSettings()
         var pid = PIDSettings()
         var alarms = AlarmSettings()
@@ -49,6 +49,27 @@ final class CookConfig {
         directHost = stored.directHost ?? "freefall710.local"
         brokerPassword = Keychain.get("broker")
         wifiPassword = Keychain.get("wifi")
+    }
+
+    /// Takes the smoker's probe targets (it's the source of truth) into the foods:
+    /// each jack's target lands on the first food probe on that jack, the same one
+    /// `SmokerModel.syncProbeTargets` sends. Jacks the smoker leaves unset are kept,
+    /// so the app's target goes back to it.
+    func adoptSmokerProbeTargets(_ targets: [Int: Double]) {
+        var updated = foods
+        var claimed = Set<Int>()
+        for f in updated.indices {
+            for p in updated[f].probes.indices {
+                let number = updated[f].probes[p].number
+                guard claimed.insert(number).inserted, let target = targets[number] else { continue }
+                if updated[f].probes[p].targetF.rounded() != target.rounded() {
+                    updated[f].probes[p].targetF = target.rounded()
+                    updated[f].probes[p].nearFired = false
+                    updated[f].probes[p].doneFired = false
+                }
+            }
+        }
+        if updated != foods { foods = updated }
     }
 
     private func save() {

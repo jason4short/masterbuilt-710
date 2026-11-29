@@ -2,13 +2,16 @@ import CoreBluetooth
 import Foundation
 import Observation
 
-/// Sends Wi-Fi settings to a FreeFall 710 over its BLE setup service
+/// Sends Wi-Fi or MQTT broker settings to a FreeFall 710 over its BLE setup service
 /// (firmware repo `doc/contract.md`, "BLE setup").
 ///
-/// Flow: scan for the setup service, connect, subscribe to `status`, then sequentially
-/// write the network name, password, and 1 to `apply`, waiting for the `status`
-/// notification. The smoker only accepts settings within 5 minutes of a 3-second
-/// hold of its Connect key.
+/// Flow: scan for the setup service, connect, subscribe to `status`, then write the
+/// fields one at a time and 1 to `apply`, waiting for the `status` notification. The
+/// smoker only accepts settings within 5 minutes of a 3-second hold of its Connect key.
+///
+/// `apply` uses whatever the fields hold, and the smoker keeps the network name and
+/// broker host between connections while wiping the passwords. So each send blanks the
+/// other group: a broker-only send must not re-apply Wi-Fi with an empty password.
 @MainActor
 @Observable
 final class BLEProvisioner: NSObject {
@@ -31,14 +34,19 @@ final class BLEProvisioner: NSObject {
     static let passwordChar = CBUUID(string: "F00DF710-0002-4C6F-9E1E-6D6173746572")
     static let applyChar = CBUUID(string: "F00DF710-0003-4C6F-9E1E-6D6173746572")
     static let statusChar = CBUUID(string: "F00DF710-0004-4C6F-9E1E-6D6173746572")
+    static let mqttHostChar = CBUUID(string: "F00DF710-0005-4C6F-9E1E-6D6173746572")
+    static let mqttUserChar = CBUUID(string: "F00DF710-0006-4C6F-9E1E-6D6173746572")
+    static let mqttPasswordChar = CBUUID(string: "F00DF710-0007-4C6F-9E1E-6D6173746572")
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var peripheral: CBPeripheral?
     @ObservationIgnored private var characteristics: [CBUUID: CBCharacteristic] = [:]
-    @ObservationIgnored private var ssid = Data()
-    @ObservationIgnored private var password = Data()
+    /// Field writes still to send, in order; `apply` follows the last one.
+    @ObservationIgnored private var pending: [(CBUUID, Data)] = []
+    @ObservationIgnored private var doneMessage = ""
     @ObservationIgnored private var timeout: Task<Void, Never>?
 
+    /// Sends the smoker's Wi-Fi network (and leaves its broker as it is).
     func send(ssid: String, password: String) {
         guard !isBusy else { return }
         let ssidBytes = Data(ssid.utf8)
@@ -51,8 +59,45 @@ final class BLEProvisioner: NSObject {
             phase = .failed("The password must be 64 bytes or fewer.")
             return
         }
-        self.ssid = ssidBytes
-        self.password = passwordBytes
+        start(writes: [
+            (Self.mqttHostChar, Data()),
+            (Self.ssidChar, ssidBytes),
+            (Self.passwordChar, passwordBytes),
+        ], done: "Sent. The smoker is joining the network.")
+    }
+
+    /// Points the smoker at an MQTT broker (Home Assistant, a Raspberry Pi, ...) and
+    /// leaves its Wi-Fi as it is. The firmware takes an IPv4 address, not a name.
+    func sendBroker(host: String, port: Int, username: String, password: String) {
+        guard !isBusy else { return }
+        let host = host.trimmingCharacters(in: .whitespaces)
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        guard octets.count == 4, octets.allSatisfy({ UInt8($0) != nil }) else {
+            phase = .failed("The smoker needs the broker's IP address, like 192.168.1.20.")
+            return
+        }
+        guard (1...65535).contains(port) else {
+            phase = .failed("The port must be 1 to 65535.")
+            return
+        }
+        let hostBytes = Data("\(host):\(port)".utf8)
+        let userBytes = Data(username.utf8)
+        let passwordBytes = Data(password.utf8)
+        guard userBytes.count <= 32, passwordBytes.count <= 64 else {
+            phase = .failed("The username must be 32 bytes or fewer and the password 64.")
+            return
+        }
+        start(writes: [
+            (Self.ssidChar, Data()),
+            (Self.mqttHostChar, hostBytes),
+            (Self.mqttUserChar, userBytes),
+            (Self.mqttPasswordChar, passwordBytes),
+        ], done: "Sent. The smoker will connect to \(host).")
+    }
+
+    private func start(writes: [(CBUUID, Data)], done: String) {
+        pending = writes
+        doneMessage = done
         characteristics = [:]
         phase = .working("Looking for the smoker…")
         timeout?.cancel()
@@ -73,21 +118,35 @@ final class BLEProvisioner: NSObject {
         central?.stopScan()
         if let peripheral { central?.cancelPeripheralConnection(peripheral) }
         peripheral = nil
-        password = Data()
+        pending = []
         phase = result
     }
 
     private func startProvisioning() {
         guard let peripheral,
-              characteristics[Self.ssidChar] != nil,
-              characteristics[Self.passwordChar] != nil,
               characteristics[Self.applyChar] != nil,
               let statusC = characteristics[Self.statusChar] else {
             finish(.failed("This smoker doesn't have the setup service. Is it running FreeFall?"))
             return
         }
-        phase = .working("Sending Wi-Fi settings…")
+        guard pending.allSatisfy({ characteristics[$0.0] != nil }) else {
+            finish(.failed("This smoker's firmware doesn't take these settings over Bluetooth."))
+            return
+        }
+        phase = .working("Sending settings…")
         peripheral.setNotifyValue(true, for: statusC)
+    }
+
+    /// Writes the next field, or `apply` once they're all sent.
+    private func writeNext(_ peripheral: CBPeripheral) {
+        if pending.isEmpty {
+            guard let applyC = characteristics[Self.applyChar] else { return }
+            peripheral.writeValue(Data([1]), for: applyC, type: .withResponse)
+            return
+        }
+        let (uuid, value) = pending.removeFirst()
+        guard let c = characteristics[uuid] else { return }
+        peripheral.writeValue(value, for: c, type: .withResponse)
     }
 }
 
@@ -147,7 +206,8 @@ extension BLEProvisioner: @preconcurrency CBPeripheralDelegate {
             return
         }
         peripheral.discoverCharacteristics(
-            [Self.ssidChar, Self.passwordChar, Self.applyChar, Self.statusChar], for: service)
+            [Self.ssidChar, Self.passwordChar, Self.applyChar, Self.statusChar,
+             Self.mqttHostChar, Self.mqttUserChar, Self.mqttPasswordChar], for: service)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService,
@@ -167,8 +227,7 @@ extension BLEProvisioner: @preconcurrency CBPeripheralDelegate {
             finish(.failed("Couldn't subscribe to smoker status: \(error.localizedDescription)."))
             return
         }
-        guard let ssidC = characteristics[Self.ssidChar] else { return }
-        peripheral.writeValue(ssid, for: ssidC, type: .withResponse)
+        writeNext(peripheral)
     }
 
     func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic,
@@ -177,17 +236,10 @@ extension BLEProvisioner: @preconcurrency CBPeripheralDelegate {
             finish(.failed("The smoker refused the write: \(error.localizedDescription)."))
             return
         }
-        switch characteristic.uuid {
-        case Self.ssidChar:
-            guard let passC = characteristics[Self.passwordChar] else { return }
-            peripheral.writeValue(password, for: passC, type: .withResponse)
-        case Self.passwordChar:
-            guard let applyC = characteristics[Self.applyChar] else { return }
-            peripheral.writeValue(Data([1]), for: applyC, type: .withResponse)
-        case Self.applyChar:
+        if characteristic.uuid == Self.applyChar {
             phase = .working("Waiting for the smoker…")
-        default:
-            break
+        } else {
+            writeNext(peripheral)
         }
     }
 
@@ -196,7 +248,7 @@ extension BLEProvisioner: @preconcurrency CBPeripheralDelegate {
         guard characteristic.uuid == Self.statusChar, let value = characteristic.value else { return }
         let text = String(decoding: value, as: UTF8.self)
         if text.hasPrefix("applied") {
-            finish(.done("Sent. The smoker is joining the network."))
+            finish(.done(doneMessage))
         } else if text.hasPrefix("press Connect") {
             finish(.failed("Hold Connect (the Down key) on the smoker for 3 seconds until it shows PAIR, then send again within 5 minutes."))
         } else if !text.hasPrefix("ready") {

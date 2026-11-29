@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(SmokerModel.self) private var model
     @Environment(AlarmEngine.self) private var alarms
     @State private var provisioner = BLEProvisioner()
+    @State private var brokerProvisioner = BLEProvisioner()
 
     var body: some View {
         @Bindable var config = config
@@ -24,33 +25,61 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
                     }
-                    if config.connectionMode == .mqtt {
-                        TextField("Broker host", text: $config.broker.host)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                        LabeledContent("Port") {
-                            TextField("1883", value: $config.broker.port, format: .number.grouping(.never))
-                                .keyboardType(.numberPad)
-                                .multilineTextAlignment(.trailing)
-                        }
-                        TextField("Username (optional)", text: $config.broker.username)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                        SecureField("Password (optional)", text: $config.brokerPassword)
-                        TextField("Topic root", text: $config.broker.topicRoot)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                    }
                     Button("Reconnect") { model.connect(config: config) }
                 } header: {
                     Text("Connection")
                 } footer: {
                     switch config.connectionMode {
                     case .demo: Text("Demo runs a simulated smoker on the phone.")
-                    case .direct: Text("Talks straight to the smoker on your home Wi-Fi, no laptop or broker needed. Use freefall710.local or its IP address. PID gains need MQTT.")
-                    case .mqtt: Text("Through an MQTT broker (your Mac today, a Raspberry Pi or Home Assistant later). Works with Home Assistant too.")
+                    case .direct: Text("Talks straight to the smoker on your home Wi-Fi, no laptop or broker needed. Use freefall710.local or its IP address. Alerts need the app open; the broker's watcher covers it when closed.")
+                    case .mqtt: Text("Through the MQTT broker set below (a Raspberry Pi or Home Assistant).")
                     }
+                }
+
+                Section {
+                    TextField("Broker IP address", text: $config.broker.host)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.numbersAndPunctuation)
+                    LabeledContent("Port") {
+                        TextField("1883", value: $config.broker.port, format: .number.grouping(.never))
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    TextField("Username (optional)", text: $config.broker.username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Password (optional)", text: $config.brokerPassword)
+                    TextField("Topic root", text: $config.broker.topicRoot)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    Button {
+                        brokerProvisioner.sendBroker(host: config.broker.host, port: config.broker.port,
+                                                     username: config.broker.username,
+                                                     password: config.brokerPassword)
+                    } label: {
+                        if case .working(let step) = brokerProvisioner.phase {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text(step)
+                            }
+                        } else {
+                            Text("Send broker to smoker over Bluetooth")
+                        }
+                    }
+                    .disabled(brokerProvisioner.isBusy || config.broker.host.isEmpty)
+                    switch brokerProvisioner.phase {
+                    case .done(let message):
+                        Label(message, systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    case .failed(let message):
+                        Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    default:
+                        EmptyView()
+                    }
+                } header: {
+                    Text("Home Assistant / MQTT broker")
+                } footer: {
+                    Text("The broker the smoker publishes to and the app uses in MQTT mode. Sending it to the smoker needs the Connect hold first (HOLD → TO → PAIR), the same as Wi-Fi. The smoker takes an IP address, not a name.")
                 }
 
                 Section {
