@@ -4,9 +4,10 @@ Goal: run the Masterbuilt 710 WiFi electric smoker without Masterbuilt's app or
 cloud: our own firmware with PID temperature control, local MQTT, an iOS app and
 push notifications.
 
-**Status (2026-11-27): running our firmware in the smoker.** FreeFall 710
+**Status (2026-11-30): running our firmware in the smoker, no Mac involved.** FreeFall 710
 ([freefall-710](https://github.com/jason4short/freefall-710), branch `electric_710`) is installed and heating
-under PID. The app talks to it directly or over MQTT, and the Mac sends push
+under PID, with the new front-panel UI. The app talks to it directly or over MQTT;
+the broker and alerts run on a Raspberry Pi with Home Assistant, sending push
 notifications through ntfy. Remaining work is under [Open items](#open-items).
 
 ---
@@ -157,47 +158,60 @@ Settings → Connection:
 
 | Mode | Talks to | Notes |
 |---|---|---|
-| **Direct** | the smoker's web API | No Mac or broker needed. No PID changes, no probe-target sync |
-| **MQTT** | the broker | Full features; publishes probe targets for notifications |
+| **Direct** (default) | the smoker's web API, polled every 10 s | No broker needed. Temps, power, setpoint, probe targets (held by the smoker, panel edits flow back), PID gains |
+| **MQTT** | the broker on the Pi | Same features, pushed live; needs the broker login |
 | Demo | a simulated smoker | |
 
-The app also does BLE WiFi setup and shows a red banner for heater faults.
+Settings also sends the smoker its WiFi network and its broker (Home Assistant /
+MQTT section → "Send broker to smoker": over WiFi via `POST /api/broker`, BLE as
+fallback; needs a Connect hold first). Password fields have an eye button. Heater
+faults show as a red banner. Alerts with the app closed come from Home Assistant.
 
-### MQTT broker and notifications (on the Mac for now)
+### Broker, Home Assistant and notifications (Raspberry Pi)
 
-* **Broker**: Mosquitto as a LaunchAgent `local.masterbuilt.mosquitto`
-  (`mqtt/mosquitto.conf`, port 1883, anonymous, persistence on), log
-  `logs/mosquitto.log`.
-* **Push notifications**: `notify/ntfy_watch.py` as LaunchAgent
-  `local.masterbuilt.ntfywatch`, log `logs/ntfy_watch.log`. Sends through
-  ntfy.sh to the private topic in `~/.config/masterbuilt/ntfy_topic` (subscribe
-  in the ntfy iOS app; treat the name as a password). Alerts: heater fault,
-  offline 3 min / back online, at temperature, temperature dropping, door open
-  2 min, timer done, probe almost done / done.
-  * Probe targets: set by the app in MQTT mode, or
-    `python3 notify/ntfy_watch.py --target 1 165`. Test: `--test`.
-* **Limits**: needs the Mac awake. The Mac's **WireGuard VPN blocks phone↔Mac
-  traffic**, so MQTT mode from the phone fails while it's on (Direct mode is unaffected).
+* **Pi**: Raspberry Pi 4 running Home Assistant OS at `10.168.168.81`
+  (address reserved in the Orbi; web UI on port 80). Wired Ethernet.
+* **Broker**: the Mosquitto app (add-on) in Home Assistant, port 1883, no anonymous
+  access. The smoker and the iOS app log in as the `smoker` Home Assistant user;
+  set its password once in Home Assistant, type it into the app, then "Send broker
+  to smoker".
+* **Home Assistant device**: the smoker appears by MQTT discovery (named "Patio
+  Smoker"): chamber, probes, probe targets, door, element, duty, fault, WiFi signal,
+  setpoint and power.
+* **Alerts**: seven automations in [`homeassistant/automations.json`](homeassistant/automations.json),
+  installed through the HA API (token in `~/.config/masterbuilt/ha_token`): probe
+  almost done / done, door left open 2 min, offline 15 min while cooking, at
+  temperature, temperature dropped, heater fault. They send through Home
+  Assistant's **ntfy** integration (`notify.smoker`) to the private topic in
+  `~/.config/masterbuilt/ntfy_topic` (subscribe in the ntfy iOS app; treat the name
+  as a password).
+* **Retired**: the Mac's Mosquitto and `notify/ntfy_watch.py` LaunchAgents are
+  stopped and disabled (`launchctl disable gui/$UID/local.masterbuilt.*`); the
+  plists stay in `~/Library/LaunchAgents`.
+* **Router**: Netgear Armor (Orbi security) is off for now; it blocked the smoker
+  when an old firmware probed the router's web port. Turn it back on and watch the
+  smoker stay online to confirm the current firmware is fine with it.
 
 ### Topics (`masterbuilt/710/…`, see [`doc/contract.md`](https://github.com/jason4short/freefall-710/blob/electric_710/doc/contract.md))
 
 Telemetry (retained): `status`, `temp`, `target`, `heating`, `relay`, `power`,
 `door`, `probe/1..4`, `pid`, `timer/current`, `timer/target`, `rssi`, `errors`,
-`unit`, `heap`, `net`. Commands: `set/target`, `set/power`, `set/pid` with
-`{"id","value"}`, answered on `ack`. Probe targets: `alarm/probe/<n>`.
+`unit`, `heap`, `net`, `netlog`, `probe_target/1..4`. Commands: `set/target`,
+`set/power`, `set/pid`, `set/probe_target/<n>` with `{"id","value"}`, answered on
+`ack`.
 
 ---
 
 ## Open items
 
-1. **WiFi dropout root cause.** Three drops on the first installed hour; since
-   the watchdog and heap fixes, none in 1 h 40 min. If it recurs, the `net`
-   topic shows the driver's disconnect reason.
-2. **Probes** untested (none on hand).
-3. **Raspberry Pi**: move the broker and ntfy watcher off the Mac (systemd
-   services), point the smoker at it over BLE and the app in Settings.
-4. **Direct-mode probe targets**: app → smoker over HTTP, firmware republishes
-   them, so notifications work without the phone reaching the broker.
+1. **Watch the next few cooks**: temperature holding (PID), alerts arriving, no
+   dropouts. If the smoker drops off, `net` and `netlog` (kept in flash) show why.
+2. **Dropout findings so far**: the overnight "offline" pings traced to the Mac
+   (asleep, VPN) and, on 11/28, to Netgear Armor blocking the smoker; WiFi itself
+   held at -36 to -60 dBm with no driver disconnects.
+3. **Probes** untested (none on hand).
+4. **Our own push** (optional): APNs in the Smoker710 app with a sender on the Pi,
+   to drop ntfy.sh.
 5. **Lock down updates over WiFi** (no auth on `/api/ota` today); roadmap Phase 7.
 6. **Bootloader rollback** isn't enabled: an image that crashes before its health
    check needs the serial header.
