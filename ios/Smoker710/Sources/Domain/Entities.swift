@@ -220,7 +220,7 @@ struct BrokerSettings: Codable, Equatable {
 
 struct AlarmSettings: Codable, Equatable {
     var smokeTrayEnabled = true
-    var smokeTrayMinutes: Double = 45
+    var smokeTrayMinutes: Double = 25
     var defaultNearOffsetF: Double = 10
     var keepWarmEnabled = false
     var keepWarmF: Double = 150
@@ -239,4 +239,34 @@ extension Double {
 func formatDuration(_ seconds: TimeInterval) -> String {
     let minutes = max(0, Int((seconds / 60).rounded()))
     return minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
+}
+
+/// Count-up cook timer. Elapsed time = `accumulated` plus the running stretch since `startedAt`.
+struct CookTimer: Codable, Equatable {
+    var startedAt: Date?
+    var accumulated: TimeInterval = 0
+
+    var isRunning: Bool { startedAt != nil }
+
+    func elapsed(at now: Date) -> TimeInterval {
+        accumulated + (startedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0)
+    }
+
+    mutating func start(at now: Date = Date()) {
+        if startedAt == nil { startedAt = now }
+    }
+
+    mutating func stop(at now: Date = Date()) {
+        accumulated = elapsed(at: now)
+        startedAt = nil
+    }
+
+    mutating func reset() { self = CookTimer() }
+}
+
+/// "1:05:09" or "5:09"
+func formatClock(_ seconds: TimeInterval) -> String {
+    let total = max(0, Int(seconds))
+    let h = total / 3600, m = total / 60 % 60, s = total % 60
+    return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
 }

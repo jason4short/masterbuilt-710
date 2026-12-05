@@ -25,12 +25,19 @@ final class SmokerModel {
     private(set) var now = Date()
     /// Last failed fire-and-forget command, shown briefly in the UI.
     private(set) var commandIssue: String?
+    /// Outcome of the last Home Assistant history load, for Settings.
+    private(set) var historyStatus: String?
+    /// When the smoker last went from off to on while connected (not on first report after connecting).
+    private(set) var poweredOnAt: Date?
 
     @ObservationIgnored private var service: SmokerService?
     @ObservationIgnored private var issueTask: Task<Void, Never>?
+    @ObservationIgnored private var backfillTask: Task<Void, Never>?
     /// Probe targets last sent, so food edits that don't change them send nothing.
     @ObservationIgnored private var sentProbeTargets: [Int: Double]?
     @ObservationIgnored private var probeMissingSince: [Int: Date] = [:]
+    /// False until the first power report after connecting, so a reconnect isn't read as a power-on.
+    @ObservationIgnored private var powerKnown = false
 
     private static let sampleSpacing: TimeInterval = 10
     private static let maxSamples = 8_640 // 24 h at 10 s
@@ -51,8 +58,43 @@ final class SmokerModel {
             service = DirectSmokerService(host: config.directHost, sink: sink)
         }
         service?.start()
+        backfillTask?.cancel()
+        if config.connectionMode == .demo {
+            historyStatus = nil
+        } else if let source = config.homeAssistantHistory {
+            historyStatus = "Loading…"
+            backfillTask = Task { await backfill(from: source) }
+        } else {
+            historyStatus = "Not set up: add a Home Assistant token."
+        }
         if let targets = sentProbeTargets {
             Task { try? await service?.send(.setProbeTargets(targets)) }
+        }
+    }
+
+    /// Puts the current cook's earlier readings from Home Assistant in front of the
+    /// live ones, so the chart covers the whole run.
+    private func backfill(from source: HomeAssistantHistory) async {
+        do {
+            let past = try await source.loadCurrentCook(spacing: Self.sampleSpacing)
+            guard !Task.isCancelled else { return }
+            if let first = past.samples.first {
+                historyStatus = "Loaded \(past.samples.count) readings from "
+                    + first.time.formatted(date: .omitted, time: .shortened)
+            } else {
+                historyStatus = "Nothing to load: the smoker isn't on."
+            }
+            let liveStart = history.first?.time ?? .distantFuture
+            history = Array((past.samples.filter { $0.time < liveStart } + history).suffix(Self.maxSamples))
+            for (n, samples) in past.probes {
+                let live = probeHistory[n] ?? []
+                let start = live.first?.time ?? .distantFuture
+                probeHistory[n] = Array((samples.filter { $0.time < start } + live).suffix(Self.maxSamples))
+            }
+        } catch {
+            guard !Task.isCancelled else { return }
+            historyStatus = "Failed: \(error.localizedDescription)"
+            show(issue: "History: \(error.localizedDescription)")
         }
     }
 
@@ -137,6 +179,7 @@ final class SmokerModel {
         heating = false
         relayOn = nil
         powerOn = false
+        powerKnown = false
         doorOpen = false
         probes = [:]
         smokerProbeTargets = nil
@@ -164,7 +207,10 @@ final class SmokerModel {
         case .target(let f): targetF = f
         case .heating(let on): heating = on
         case .relay(let on): relayOn = on
-        case .power(let on): powerOn = on
+        case .power(let on):
+            if powerKnown && !powerOn && on { poweredOnAt = Date() }
+            powerKnown = true
+            powerOn = on
         case .door(let open): doorOpen = open
         case .probe(let number, let f):
             probes[number] = f

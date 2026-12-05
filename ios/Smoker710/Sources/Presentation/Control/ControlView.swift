@@ -9,8 +9,8 @@ struct ControlView: View {
             ScrollView {
                 VStack(spacing: 20) {
                     StatusStrip()
-                    TemperatureCard()
-                    PresetStrip(editing: $editingPreset)
+                    TemperatureCard(editingPreset: $editingPreset)
+                    CookTimerCard()
                     TempChartCard()
                     if config.alarms.smokeTrayEnabled { SmokeTrayCard() }
                 }
@@ -108,6 +108,7 @@ private struct TemperatureCard: View {
     @State private var sendState = SendState.idle
     @State private var sendTask: Task<Void, Never>?
     @State private var editingTarget = false
+    @Binding var editingPreset: Preset?
 
     private enum SendState: Equatable {
         case idle, sending, confirmed, failed
@@ -154,6 +155,8 @@ private struct TemperatureCard: View {
             }
             .frame(height: 270)
 
+            Divider()
+            PresetRow(editing: $editingPreset)
         }
         .padding(.vertical, 8)
         .card()
@@ -291,48 +294,74 @@ struct TemperatureGauge: View {
     }
 }
 
-private struct PresetStrip: View {
+/// Preset buttons along the bottom of the temperature card; long-press one to edit it.
+private struct PresetRow: View {
     @Environment(SmokerModel.self) private var model
     @Environment(CookConfig.self) private var config
     @Binding var editing: Preset?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Presets").font(.title3.weight(.bold))
-                Spacer()
-                Text("Hold to edit").font(.caption).foregroundStyle(.secondary)
-            }
-            HStack(spacing: 10) {
-                ForEach(config.presets) { preset in
-                    let active = model.powerOn && model.targetF == preset.targetF
-                    Button {
-                        model.performSetTargetPoweringOn(preset.targetF)
-                    } label: {
-                        VStack(spacing: 6) {
-                            Text(preset.emoji)
-                                .font(.system(size: 34))
-                                .frame(width: 64, height: 64)
-                                .background {
-                                    if active { Circle().fill(Theme.ember) } else { Circle().fill(Color(.tertiarySystemFill)) }
-                                }
-                            Text(preset.name)
-                                .font(.footnote.weight(.semibold))
-                                .lineLimit(1)
-                            Text(preset.targetF.degrees)
-                                .font(.caption)
-                                .monospacedDigit()
-                                .foregroundStyle(active ? Color.orange : .secondary)
-                        }
-                        .frame(maxWidth: .infinity)
+        HStack(spacing: 10) {
+            ForEach(config.presets) { preset in
+                let active = model.powerOn && model.targetF == preset.targetF
+                Button {
+                    model.performSetTargetPoweringOn(preset.targetF)
+                } label: {
+                    VStack(spacing: 4) {
+                        Text(preset.emoji)
+                            .font(.system(size: 28))
+                            .frame(width: 52, height: 52)
+                            .background {
+                                if active { Circle().fill(Theme.ember) } else { Circle().fill(Color(.tertiarySystemFill)) }
+                            }
+                        Text(preset.name)
+                            .font(.footnote.weight(.semibold))
+                            .lineLimit(1)
+                        Text(preset.targetF.degrees)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(active ? Color.orange : .secondary)
                     }
-                    .buttonStyle(.plain)
-                    .sensoryFeedback(.selection, trigger: active)
-                    .contextMenu {
-                        Button("Edit", systemImage: "pencil") { editing = preset }
-                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: active)
+                .contextMenu {
+                    Button("Edit", systemImage: "pencil") { editing = preset }
                 }
             }
+        }
+    }
+}
+
+/// Count-up cook timer. Starts by itself when the smoker is switched on.
+private struct CookTimerCard: View {
+    @Environment(CookConfig.self) private var config
+
+    var body: some View {
+        let timer = config.cookTimer
+        HStack(spacing: 14) {
+            Image(systemName: "timer")
+                .font(.title2)
+                .foregroundStyle(timer.isRunning ? Color.orange : .secondary)
+                .frame(width: 44, height: 44)
+                .background(Color(.tertiarySystemFill), in: Circle())
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text(formatClock(timer.elapsed(at: context.date)))
+                    .font(.title2.weight(.semibold))
+                    .monospacedDigit()
+            }
+            Spacer()
+            Button("Reset") { config.cookTimer.reset() }
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .disabled(!timer.isRunning && timer.accumulated == 0)
+            Button(timer.isRunning ? "Stop" : "Start") {
+                if timer.isRunning { config.cookTimer.stop() } else { config.cookTimer.start() }
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.capsule)
+            .sensoryFeedback(.impact, trigger: timer.isRunning)
         }
         .card()
     }

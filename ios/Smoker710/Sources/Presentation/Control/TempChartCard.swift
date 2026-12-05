@@ -1,7 +1,7 @@
 import Charts
 import SwiftUI
 
-private enum ChartRange: String, CaseIterable, Identifiable {
+enum ChartRange: String, CaseIterable, Identifiable {
     case quarter = "15m", hour = "1h", fourHours = "4h", all = "All"
 
     var id: String { rawValue }

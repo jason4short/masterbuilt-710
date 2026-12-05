@@ -84,6 +84,26 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    TextField(config.broker.host.isEmpty ? "http://10.168.168.81" : "Same as broker (\(config.broker.host))",
+                              text: $config.homeAssistantURL)
+                        .keyboardType(.URL)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    RevealableSecureField(title: "Long-lived access token", text: $config.homeAssistantToken)
+                    Button("Load cook history") { model.connect(config: config) }
+                        .disabled(config.homeAssistantHistory == nil)
+                    if let status = model.historyStatus {
+                        Text(status)
+                            .font(.footnote)
+                            .foregroundStyle(status.hasPrefix("Failed") ? Color.orange : .secondary)
+                    }
+                } header: {
+                    Text("Home Assistant history")
+                } footer: {
+                    Text("When the app connects it loads the current cook from Home Assistant, so the chart starts at power-on. Make a token in Home Assistant under your profile → Security → Long-lived access tokens. Stored in the Keychain.")
+                }
+
+                Section {
                     TextField("Network name (SSID)", text: $config.wifiSSID)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

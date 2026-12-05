@@ -15,9 +15,13 @@ final class CookConfig {
     /// Smoker address for Direct mode (its own web API, no broker).
     var directHost: String { didSet { save() } }
     var smokeTrayRefilledAt: Date? { didSet { save() } }
+    var cookTimer: CookTimer { didSet { save() } }
+    /// Home Assistant base URL, for loading the current cook's history.
+    var homeAssistantURL: String { didSet { save() } }
 
     var brokerPassword: String { didSet { Keychain.set(brokerPassword, for: "broker") } }
     var wifiPassword: String { didSet { Keychain.set(wifiPassword, for: "wifi") } }
+    var homeAssistantToken: String { didSet { Keychain.set(homeAssistantToken, for: "homeassistant") } }
 
     private struct Stored: Codable {
         var presets = Preset.defaults
@@ -30,6 +34,8 @@ final class CookConfig {
         var wifiSSID = ""
         var smokeTrayRefilledAt: Date?
         var directHost: String? // optional so configs saved before Direct mode still decode
+        var cookTimer: CookTimer?
+        var homeAssistantURL: String?
     }
 
     private static let key = "cookConfig.v1"
@@ -47,8 +53,20 @@ final class CookConfig {
         wifiSSID = stored.wifiSSID
         smokeTrayRefilledAt = stored.smokeTrayRefilledAt
         directHost = stored.directHost ?? "freefall710.local"
+        cookTimer = stored.cookTimer ?? CookTimer()
+        homeAssistantURL = stored.homeAssistantURL ?? ""
         brokerPassword = Keychain.get("broker")
         wifiPassword = Keychain.get("wifi")
+        homeAssistantToken = Keychain.get("homeassistant")
+        // One-time: the wood-chip default went from 45 to 25 min (2026-12-05).
+        // didSet doesn't run in init, so save explicitly.
+        if !UserDefaults.standard.bool(forKey: "smokeTray25") {
+            UserDefaults.standard.set(true, forKey: "smokeTray25")
+            if alarms.smokeTrayMinutes == 45 {
+                alarms.smokeTrayMinutes = 25
+                save()
+            }
+        }
     }
 
     /// Takes the smoker's probe targets (it's the source of truth) into the foods:
@@ -72,11 +90,21 @@ final class CookConfig {
         if updated != foods { foods = updated }
     }
 
+    /// Home Assistant history source, if a token is set. With no address entered it
+    /// uses the broker's host, since the broker usually runs on the Home Assistant box.
+    var homeAssistantHistory: HomeAssistantHistory? {
+        let entered = homeAssistantURL.trimmingCharacters(in: .whitespaces)
+        let text = entered.isEmpty ? broker.host.trimmingCharacters(in: .whitespaces) : entered
+        guard !text.isEmpty, !homeAssistantToken.isEmpty,
+              let url = URL(string: text.contains("://") ? text : "http://\(text)") else { return nil }
+        return HomeAssistantHistory(baseURL: url, token: homeAssistantToken)
+    }
+
     private func save() {
         let stored = Stored(
             presets: presets, foods: foods, connectionMode: connectionMode, broker: broker,
             pid: pid, alarms: alarms, demo: demo, wifiSSID: wifiSSID,
-            smokeTrayRefilledAt: smokeTrayRefilledAt, directHost: directHost)
+            smokeTrayRefilledAt: smokeTrayRefilledAt, directHost: directHost, cookTimer: cookTimer, homeAssistantURL: homeAssistantURL)
         if let data = try? JSONEncoder().encode(stored) {
             UserDefaults.standard.set(data, forKey: Self.key)
         }

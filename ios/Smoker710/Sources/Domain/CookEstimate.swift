@@ -8,7 +8,7 @@ enum CookEstimate {
         switch self {
         case .noProbe: "Assign a probe to track it"
         case .notReading: "Probe not reading"
-        case .warmingUp: "Warming up"
+        case .warmingUp: "Estimating time to done…"
         case .stall: "In the stall: normal for big cuts"
         case .done: "Done"
         case .eta(let seconds): "Done in about \(formatDuration(seconds))"
@@ -20,7 +20,7 @@ enum CookEstimate {
         switch self {
         case .noProbe: "No probe"
         case .notReading: "Probe off"
-        case .warmingUp: "Warming up"
+        case .warmingUp: "Estimating…"
         case .stall: "Stall"
         case .done: "Done"
         case .eta(let seconds): "~\(formatDuration(seconds))"

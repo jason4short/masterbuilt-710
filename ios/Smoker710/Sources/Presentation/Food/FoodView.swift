@@ -61,6 +61,9 @@ struct FoodView: View {
 private struct ProbesCard: View {
     @Environment(SmokerModel.self) private var model
     @Environment(CookConfig.self) private var config
+    @State private var charting: ChartedProbe?
+
+    private struct ChartedProbe: Identifiable { let id: Int }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -82,12 +85,17 @@ private struct ProbesCard: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .onTapGesture { charting = ChartedProbe(id: number) }
                     .accessibilityElement(children: .ignore)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Shows this probe's temperature chart")
                     .accessibilityLabel("Probe \(number): \(model.probes[number]?.degrees ?? "not reading")\(food.map { ", in \($0.title) \(spot?.spot ?? "")" } ?? "")")
                 }
             }
         }
         .card()
+        .sheet(item: $charting) { ProbeChartSheet(number: $0.id).presentationDetents([.medium, .large]) }
     }
 }
 
