@@ -74,6 +74,9 @@ final class MQTTSmokerService: SmokerService {
             probeTargets = targets
             publishProbeTargets()
             return
+        case .setProbeCal(let probe, let cal):
+            name = "probe_cal"
+            value = ["probe": probe ?? 0, "r0": cal.r0.rounded(), "beta": cal.beta.rounded()]
         }
         let id = String(UUID().uuidString.prefix(8)).lowercased()
         let payload = try JSONSerialization.data(withJSONObject: ["id": id, "value": value])
@@ -152,6 +155,16 @@ final class MQTTSmokerService: SmokerService {
                 if let rawTarget { sink(.target(convert(rawTarget)), now) }
                 for (n, v) in rawProbes { sink(.probe(n, convert(v)), now) }
             }
+        case "probe_cal":
+            // [{"r0":2162000,"beta":4245}, ...] for jacks 1...4
+            let list = (try? JSONSerialization.jsonObject(with: message.payload) as? [[String: Any]]) ?? []
+            var cal: [Int: ProbeCalibration] = [:]
+            for (i, entry) in list.prefix(4).enumerated() {
+                if let r0 = entry["r0"] as? Double, let beta = entry["beta"] as? Double {
+                    cal[i + 1] = ProbeCalibration(r0: r0, beta: beta)
+                }
+            }
+            if !cal.isEmpty { sink(.probeCal(cal), now) }
         case "errors":
             // Fault names (overTemp, sensorLost, noTempRise); anything else is ignored.
             let list = (try? JSONSerialization.jsonObject(with: message.payload) as? [Any]) ?? []

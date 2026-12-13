@@ -8,6 +8,7 @@ struct ProbeChartSheet: View {
     @Environment(CookConfig.self) private var config
     @Environment(\.dismiss) private var dismiss
     @State private var range = ChartRange.all
+    @State private var calibrating = false
     let number: Int
 
     private var food: FoodItem? { config.foods.first { $0.probes.contains { $0.number == number } } }
@@ -28,9 +29,16 @@ struct ProbeChartSheet: View {
             .navigationTitle(probe.map { "P\(number) · \($0.name)" } ?? "Probe \(number)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Calibrate", systemImage: "tuningfork") { calibrating = true }
+                        .disabled(model.probes[number] == nil)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $calibrating) {
+                CalibrateProbeSheet(number: number).presentationDetents([.medium, .large])
             }
         }
     }

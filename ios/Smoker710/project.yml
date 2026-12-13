@@ -22,6 +22,8 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSLocalNetworkUsageDescription: Connects to the MQTT broker on your local network to talk to the smoker.
+        NSBonjourServices:
+          - _home-assistant._tcp
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSBluetoothAlwaysUsageDescription: Sends your Wi-Fi network name and password to the smoker during setup.

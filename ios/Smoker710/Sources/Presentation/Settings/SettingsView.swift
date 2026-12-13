@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(AlarmEngine.self) private var alarms
     @State private var provisioner = BLEProvisioner()
     @State private var brokerProvisioner = BLEProvisioner()
+    @State private var haDiscovery = HomeAssistantDiscovery()
 
     var body: some View {
         @Bindable var config = config
@@ -37,10 +38,49 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    TextField("Broker IP address", text: $config.broker.host)
+                    TextField("Broker host (e.g. homeassistant.local)", text: $config.broker.host)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                        .keyboardType(.numbersAndPunctuation)
+                        .keyboardType(.URL)
+                    Button {
+                        haDiscovery.search()
+                    } label: {
+                        if haDiscovery.isSearching {
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("Looking for Home Assistant…")
+                            }
+                        } else {
+                            Label("Find Home Assistant on network", systemImage: "bonjour")
+                        }
+                    }
+                    .disabled(haDiscovery.isSearching)
+                    switch haDiscovery.phase {
+                    case .done(let matches):
+                        ForEach(matches) { match in
+                            Button {
+                                config.broker.host = match.host
+                                config.homeAssistantURL = match.webPort == 80 ? "" : "http://\(match.host):\(match.webPort)"
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(match.name).foregroundStyle(.primary)
+                                        Text(match.ip.map { $0 == match.host ? $0 : "\(match.host) (\($0))" } ?? match.host)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if config.broker.host == match.host {
+                                        Image(systemName: "checkmark").foregroundStyle(.green)
+                                    }
+                                }
+                            }
+                        }
+                    case .failed(let message):
+                        Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    default:
+                        EmptyView()
+                    }
                     LabeledContent("Port") {
                         TextField("1883", value: $config.broker.port, format: .number.grouping(.never))
                             .keyboardType(.numberPad)
@@ -80,11 +120,11 @@ struct SettingsView: View {
                 } header: {
                     Text("Home Assistant / MQTT broker")
                 } footer: {
-                    Text("The broker the smoker publishes to and the app uses in MQTT mode. Sending it to the smoker needs the Connect hold first (HOLD → TO → PAIR). It goes over Wi-Fi to the smoker address above, or Bluetooth if that fails. The smoker takes an IP address, not a name.")
+                    Text("The broker the smoker publishes to and the app uses in MQTT mode. Accepts an IPv4 address or a .local name like homeassistant.local (resolved over mDNS by the smoker). Sending it to the smoker needs the Connect hold first (HOLD → TO → PAIR).")
                 }
 
                 Section {
-                    TextField(config.broker.host.isEmpty ? "http://10.168.168.81" : "Same as broker (\(config.broker.host))",
+                    TextField(config.broker.host.isEmpty ? "http://homeassistant.local" : "Same as broker (\(config.broker.host))",
                               text: $config.homeAssistantURL)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)

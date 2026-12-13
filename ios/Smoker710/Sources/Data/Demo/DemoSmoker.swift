@@ -83,6 +83,8 @@ final class DemoSmoker: SmokerService {
             doorOpenUntil = clock.addingTimeInterval(seconds)
         case .setProbeTargets:
             break // the demo smoker raises its own probe alarms in the app
+        case .setProbeCal:
+            break // demo probes read true
         }
         emit()
     }

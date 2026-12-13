@@ -169,8 +169,9 @@ faults show as a red banner. Alerts with the app closed come from Home Assistant
 
 ### Broker, Home Assistant and notifications (Raspberry Pi)
 
-* **Pi**: Raspberry Pi 4 running Home Assistant OS at `10.168.168.81`
-  (address reserved in the Orbi; web UI on port 80). Wired Ethernet.
+* **Pi**: Raspberry Pi 4 running Home Assistant OS (`homeassistant.local`,
+  web UI on port 80; wired Ethernet). The smoker and iOS app resolve
+  `homeassistant.local` over mDNS so router subnet changes don't break MQTT.
 * **Broker**: the Mosquitto app (add-on) in Home Assistant, port 1883, no anonymous
   access. The smoker and the iOS app log in as the `smoker` Home Assistant user;
   set its password once in Home Assistant, type it into the app, then "Send broker
@@ -209,10 +210,14 @@ Telemetry (retained): `status`, `temp`, `target`, `heating`, `relay`, `power`,
 2. **Dropout findings so far**: the overnight "offline" pings traced to the Mac
    (asleep, VPN) and, on 11/28, to Netgear Armor blocking the smoker; WiFi itself
    held at -36 to -60 dBm with no driver disconnects.
-3. **Probes** untested (none on hand).
+3. **Probes**: default curve fitted from the 2026-12-05 cook (`DEFAULT_PROBE_CAL`),
+   with live recalibration in the iOS app (`CalibrateProbeSheet`) over MQTT/HTTP
+   (`set/probe_cal` / `POST /api/probe_cal`). Verify across a second cold+hot cook.
 4. **Our own push** (optional): APNs in the Smoker710 app with a sender on the Pi,
    to drop ntfy.sh.
-5. **Lock down updates over WiFi** (no auth on `/api/ota` today); roadmap Phase 7.
+5. **OTA / config hardening**: `/api/ota`, `/api/reboot`, and `/api/config` on the
+   710 now require the 5-minute Connect-hold (`PAIR`) window (and `/api/ota` and
+   `/api/reboot` refuse while powered on). Optional next step: signed images.
 6. **Bootloader rollback** isn't enabled: an image that crashes before its health
    check needs the serial header.
 7. Hardware: thermal fuse on the element; antenna upgrade.

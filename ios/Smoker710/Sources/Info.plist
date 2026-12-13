@@ -29,6 +29,10 @@
 	<string>Sends your Wi-Fi network name and password to the smoker during setup.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connects to the MQTT broker on your local network to talk to the smoker.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_home-assistant._tcp</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>UISupportedInterfaceOrientations</key>

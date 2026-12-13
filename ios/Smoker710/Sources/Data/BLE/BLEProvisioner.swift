@@ -67,13 +67,12 @@ final class BLEProvisioner: NSObject {
     }
 
     /// Points the smoker at an MQTT broker (Home Assistant, a Raspberry Pi, ...) and
-    /// leaves its Wi-Fi as it is. The firmware takes an IPv4 address, not a name.
+    /// leaves its Wi-Fi as it is. Accepts an IPv4 address or a `.local` mDNS name.
     func sendBroker(host: String, port: Int, username: String, password: String) {
         guard !isBusy else { return }
-        let host = host.trimmingCharacters(in: .whitespaces)
-        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
-        guard octets.count == 4, octets.allSatisfy({ UInt8($0) != nil }) else {
-            phase = .failed("The smoker needs the broker's IP address, like 192.168.1.20.")
+        let host = host.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard Self.isValidBrokerHost(host) else {
+            phase = .failed("Enter an IPv4 address or a .local name like homeassistant.local.")
             return
         }
         guard (1...65535).contains(port) else {
@@ -83,6 +82,10 @@ final class BLEProvisioner: NSObject {
         let hostBytes = Data("\(host):\(port)".utf8)
         let userBytes = Data(username.utf8)
         let passwordBytes = Data(password.utf8)
+        guard hostBytes.count <= 64 else {
+            phase = .failed("The broker host is too long (max 64 bytes with port).")
+            return
+        }
         guard userBytes.count <= 32, passwordBytes.count <= 64 else {
             phase = .failed("The username must be 32 bytes or fewer and the password 64.")
             return
@@ -93,6 +96,18 @@ final class BLEProvisioner: NSObject {
             (Self.mqttUserChar, userBytes),
             (Self.mqttPasswordChar, passwordBytes),
         ], done: "Sent. The smoker will connect to \(host).")
+    }
+
+    private static func isValidBrokerHost(_ host: String) -> Bool {
+        let octets = host.split(separator: ".", omittingEmptySubsequences: false)
+        if octets.count == 4, octets.allSatisfy({ UInt8($0) != nil }) { return true }
+        let lower = host.lowercased()
+        guard lower.hasSuffix(".local"), lower.count > ".local".count, lower.count <= 64 else { return false }
+        let prefix = lower.dropLast(".local".count)
+        return prefix.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
+            !label.isEmpty && !label.hasPrefix("-") && !label.hasSuffix("-")
+                && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+        }
     }
 
     /// Points the smoker at a broker over the home network first (`POST /api/broker`,
@@ -147,7 +162,7 @@ final class BLEProvisioner: NSObject {
             self?.finish(.failed("No answer from the smoker. Is it on and within Bluetooth range?"))
         }
         if let central, central.state == .poweredOn {
-            central.scanForPeripherals(withServices: [Self.service])
+            central.scanForPeripherals(withServices: nil)
         } else {
             central = CBCentralManager(delegate: self, queue: .main)
         }
@@ -196,7 +211,7 @@ extension BLEProvisioner: @preconcurrency CBCentralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            if isBusy { central.scanForPeripherals(withServices: [Self.service]) }
+            if isBusy { central.scanForPeripherals(withServices: nil) }
         case .unauthorized:
             finish(.failed("Bluetooth permission is off for this app. Turn it on in Settings."))
         case .poweredOff:
@@ -211,10 +226,13 @@ extension BLEProvisioner: @preconcurrency CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
                                     advertisementData: [String: Any], rssi RSSI: NSNumber) {
         guard self.peripheral == nil else { return }
+        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
+        let services = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        guard services.contains(Self.service) || name.hasPrefix("FreeFall710") else { return }
         central.stopScan()
         self.peripheral = peripheral
         peripheral.delegate = self
-        phase = .working("Connecting to \(peripheral.name ?? "the smoker")…")
+        phase = .working("Connecting to \(name.isEmpty ? "the smoker" : name)…")
         central.connect(peripheral)
     }
 

@@ -20,6 +20,8 @@ final class DirectSmokerService: SmokerService {
     /// Bumped on every probe-target send; a poll that overlapped one carries old
     /// targets and must not report them (they would undo the edit).
     private var probeSends = 0
+    /// Probe calibration is read once per connection (it changes only when the app sets it).
+    private var haveProbeCal = false
 
     private static let interval: Duration = .seconds(10)
     /// Missed polls in a row before the smoker counts as offline.
@@ -48,6 +50,10 @@ final class DirectSmokerService: SmokerService {
                 let ok = await self.fetchStatus()
                 guard !Task.isCancelled else { return }
                 if ok {
+                    if misses > 0 || !self.haveProbeCal {
+                        await self.fetchProbeCal()
+                        self.haveProbeCal = true
+                    }
                     misses = 0
                 } else {
                     misses += 1
@@ -84,6 +90,10 @@ final class DirectSmokerService: SmokerService {
             body = ["id": id, "value": ["mode": "pid", "kp": pid.kp, "ki": pid.ki, "kd": pid.kd]]
         case .openDoor:
             return
+        case .setProbeCal(let probe, let cal):
+            path = "api/probe_cal"
+            let id = String(UUID().uuidString.prefix(8)).lowercased()
+            body = ["id": id, "value": ["probe": probe ?? 0, "r0": cal.r0.rounded(), "beta": cal.beta.rounded()]]
         }
         guard let url = base?.appending(path: path) else { throw CommandError.notConnected }
         var request = URLRequest(url: url)
@@ -102,6 +112,24 @@ final class DirectSmokerService: SmokerService {
             throw CommandError.rejected(reason.isEmpty ? "HTTP \(http.statusCode)" : reason)
         }
         _ = await fetchStatus() // show the change right away
+        if case .setProbeCal = command { await fetchProbeCal() }
+    }
+
+    /// Probe calibration from `GET /api/config` (`probe_cal`: t0_c, r0_ohm, beta per jack).
+    private func fetchProbeCal() async {
+        struct Config: Decodable {
+            struct Cal: Decodable { let r0_ohm: Double; let beta: Double }
+            let probe_cal: [Cal]
+        }
+        guard let url = base?.appending(path: "api/config"),
+              let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let config = try? JSONDecoder().decode(Config.self, from: data) else { return }
+        var cal: [Int: ProbeCalibration] = [:]
+        for (i, c) in config.probe_cal.prefix(4).enumerated() {
+            cal[i + 1] = ProbeCalibration(r0: c.r0_ohm, beta: c.beta)
+        }
+        sink(.probeCal(cal), Date())
     }
 
     /// `probe_set_temp_c` keyed "0"..."3" in °C; null clears a jack.

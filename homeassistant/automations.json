@@ -145,15 +145,20 @@
   {
     "id": "smoker_at_temp",
     "alias": "Smoker: at temperature",
-    "description": "Chamber within 5 °F of the setpoint while on.",
+    "description": "Once per power-on: the chamber climbs to within 5 °F of the setpoint. Not again after the door's been opened, and not on a reconnect or Home Assistant restart.",
     "mode": "single",
     "triggers": [
       {
-        "trigger": "template",
-        "value_template": "{% set s = states('number.smoker_setpoint') | float(0) %}{{ is_state('switch.smoker_power', 'on') and s > 0 and states('sensor.smoker_chamber') | float(0) >= s - 5 }}"
+        "trigger": "state",
+        "entity_id": "sensor.smoker_chamber"
       }
     ],
-    "conditions": [],
+    "conditions": [
+      {
+        "condition": "template",
+        "value_template": "{% set s = states('number.smoker_setpoint') | float(0) %}{% set before = trigger.from_state.state | float(none) if trigger.from_state else none %}{% set last = this.attributes.last_triggered %}{{ is_state('switch.smoker_power', 'on') and s > 0 and before is not none and before < s - 5 and trigger.to_state.state | float(0) >= s - 5 and (last is none or last < states.switch.smoker_power.last_changed) }}"
+      }
+    ],
     "actions": [
       {
         "action": "notify.send_message",

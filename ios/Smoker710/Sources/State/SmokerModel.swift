@@ -16,6 +16,8 @@ final class SmokerModel {
     /// report them (MQTT, demo) or hasn't yet.
     private(set) var smokerProbeTargets: [Int: Double]?
     private(set) var pidOutput: Double?
+    /// Probe calibration by jack; nil until the smoker reports it (older firmware never does).
+    private(set) var probeCal: [Int: ProbeCalibration]?
     private(set) var rssi: Int?
     /// Latched heater faults reported by the firmware; the heater stays off until power-off.
     private(set) var faults: [String] = []
@@ -184,6 +186,7 @@ final class SmokerModel {
         probes = [:]
         smokerProbeTargets = nil
         pidOutput = nil
+        probeCal = nil
         rssi = nil
         faults = []
         history = []
@@ -229,6 +232,7 @@ final class SmokerModel {
         case .pidOutput(let out): pidOutput = out
         case .rssi(let value): rssi = value
         case .faults(let list): faults = list
+        case .probeCal(let cal): if cal != probeCal { probeCal = cal }
         }
     }
 

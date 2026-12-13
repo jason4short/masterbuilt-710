@@ -43,6 +43,8 @@ enum Telemetry {
     case rssi(Int)
     /// Latched heater faults (FreeFall `errors` topic). Empty when healthy.
     case faults([String])
+    /// Each jack's thermistor calibration (1...4), as the smoker holds it.
+    case probeCal([Int: ProbeCalibration])
 }
 
 enum SmokerCommand {
@@ -52,6 +54,22 @@ enum SmokerCommand {
     case openDoor(seconds: Double) // demo only
     /// Done temperatures (°F) by probe jack 1...4, for the push-notification watcher.
     case setProbeTargets([Int: Double])
+    /// Calibration for one jack (1...4), or all four when nil. Saved on the smoker.
+    case setProbeCal(probe: Int?, ProbeCalibration)
+}
+
+/// A meat probe's thermistor in the firmware's Beta model: resistance at 25 °C
+/// (against its 47 kΩ divider) and Beta.
+struct ProbeCalibration: Equatable {
+    var r0: Double
+    var beta: Double
+
+    /// The calibration that would have read `trueF` where this one read `shownF`,
+    /// keeping Beta: R(T) = r0·e^(β(1/T − 1/T25)), and the resistance is the same.
+    func corrected(shownF: Double, trueF: Double) -> ProbeCalibration {
+        let kelvin = { (f: Double) in (f - 32) * 5 / 9 + 273.15 }
+        return ProbeCalibration(r0: r0 * exp(beta * (1 / kelvin(shownF) - 1 / kelvin(trueF))), beta: beta)
+    }
 }
 
 enum CommandError: LocalizedError {
