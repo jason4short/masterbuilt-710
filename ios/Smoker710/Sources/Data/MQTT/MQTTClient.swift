@@ -58,6 +58,25 @@ final class MQTTClient {
         open()
     }
 
+    /// Re-verifies the TCP link right away when the app returns to foreground.
+    func refresh() {
+        guard running else { return }
+        if connected {
+            // If iOS suspended the socket while backgrounded, a stale lastReceive
+            // means we should reopen immediately; otherwise nudge with a ping.
+            if Date().timeIntervalSince(lastReceive) > Double(options.keepAlive) {
+                retryDelay = 1
+                open()
+            } else {
+                send([0xC0, 0x00]) // PINGREQ
+            }
+        } else {
+            retryDelay = 1
+            reconnectTask?.cancel()
+            open()
+        }
+    }
+
     func disconnect() {
         running = false
         reconnectTask?.cancel()

@@ -7,6 +7,12 @@ protocol SmokerService: AnyObject {
     func start()
     func stop()
     func send(_ command: SmokerCommand) async throws
+    /// Trigger an immediate status poll / reconnect check (e.g. when returning to foreground).
+    func refresh()
+}
+
+extension SmokerService {
+    func refresh() {}
 }
 
 typealias TelemetrySink = (Telemetry, Date) -> Void
@@ -40,6 +46,8 @@ enum Telemetry {
     /// source of truth: a target set on its panel shows up here.
     case probeTargets([Int: Double])
     case pidOutput(Double)
+    /// Active PID time-proportioning window in seconds (e.g. 120 tight, 300 smoke mode).
+    case pidWindow(Int)
     case rssi(Int)
     /// Latched heater faults (FreeFall `errors` topic). Empty when healthy.
     case faults([String])
@@ -96,7 +104,16 @@ struct Sample: Identifiable {
     let temp: Double
     let target: Double?
     let output: Double?
+    let relayOn: Bool?
     var id: Date { time }
+
+    init(time: Date, temp: Double, target: Double?, output: Double?, relayOn: Bool? = nil) {
+        self.time = time
+        self.temp = temp
+        self.target = target
+        self.output = output
+        self.relayOn = relayOn
+    }
 }
 
 struct ProbeSample {

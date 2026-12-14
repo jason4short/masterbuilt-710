@@ -54,6 +54,10 @@ final class MQTTSmokerService: SmokerService {
         failAll(with: .notConnected)
     }
 
+    func refresh() {
+        client.refresh()
+    }
+
     func send(_ command: SmokerCommand) async throws {
         let name: String
         let value: Any
@@ -65,9 +69,14 @@ final class MQTTSmokerService: SmokerService {
             name = "power"
             value = on
         case .setPID(let pid):
-            // The firmware's window (120 s) and minimum pulse (10 s) are fixed; only gains travel.
             name = "pid"
-            value = ["mode": "pid", "kp": pid.kp, "ki": pid.ki, "kd": pid.kd]
+            value = [
+                "mode": "pid",
+                "kp": pid.kp,
+                "ki": pid.ki,
+                "kd": pid.kd,
+                "window_s": Int(pid.windowS.rounded()),
+            ]
         case .openDoor:
             return
         case .setProbeTargets(let targets):
@@ -170,9 +179,13 @@ final class MQTTSmokerService: SmokerService {
             let list = (try? JSONSerialization.jsonObject(with: message.payload) as? [Any]) ?? []
             sink(.faults(list.compactMap { $0 as? String }), now)
         case "pid":
-            if let object = try? JSONSerialization.jsonObject(with: message.payload) as? [String: Any],
-               let out = object["out"] as? Double {
-                sink(.pidOutput(out), now)
+            if let object = try? JSONSerialization.jsonObject(with: message.payload) as? [String: Any] {
+                if let out = object["out"] as? Double {
+                    sink(.pidOutput(out), now)
+                }
+                if let windowS = object["window_s"] as? Int {
+                    sink(.pidWindow(windowS), now)
+                }
             }
         default:
             if key.hasPrefix("probe/"), let n = Int(key.dropFirst("probe/".count)), (1...4).contains(n) {

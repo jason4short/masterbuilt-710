@@ -186,13 +186,11 @@ struct SettingsView: View {
                         gainRow("Kp", unit: "%/°F", value: $config.pid.kp)
                         gainRow("Ki", unit: "%/°F·min", value: $config.pid.ki)
                         gainRow("Kd", unit: "%·min/°F", value: $config.pid.kd)
+                        Stepper(value: $config.pid.windowS, in: 60...480, step: 30) {
+                            LabeledContent("Window", value: "\(Int(config.pid.windowS)) s")
+                        }
                     }
                     if config.connectionMode == .demo {
-                        if config.pid.mode == .pid {
-                            Stepper(value: $config.pid.windowS, in: 30...600, step: 10) {
-                                LabeledContent("Window", value: "\(Int(config.pid.windowS)) s")
-                            }
-                        }
                         Stepper(value: $config.pid.minSwitchS, in: 5...120, step: 5) {
                             LabeledContent("Minimum relay switch", value: "\(Int(config.pid.minSwitchS)) s")
                         }
@@ -200,14 +198,14 @@ struct SettingsView: View {
                     if config.pid != PIDSettings() {
                         Button("Reset to tuned defaults") { config.pid = PIDSettings() }
                     }
-                    if config.connectionMode == .mqtt {
+                    if config.connectionMode != .demo {
                         Button("Send to smoker") { model.perform(.setPID(config.pid)) }
                     }
                 } header: {
                     Text("Temperature control")
                 } footer: {
-                    if config.connectionMode == .mqtt {
-                        Text("FreeFall runs a PID on a 120 s relay window with a 10 s minimum on and off time. Only the gains can be changed. Defaults are Kp 3, Ki 0.35, Kd 5 (tuned on this smoker).")
+                    if config.connectionMode != .demo {
+                        Text("FreeFall runs a PID with a 10 s minimum relay pulse. Use a 120 s window for tight holds, or 300–360 s (Smoke mode) for longer element-on pulses that keep wood chips smoking at low temps. Defaults: Kp 3, Ki 0.35, Kd 5, 120 s.")
                     } else {
                         Text("The element is on a relay, so PID output becomes time-proportioning: the relay is on for that % of each window. Demo mode uses changes right away.")
                     }

@@ -35,8 +35,11 @@ private struct StatusStrip: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 StatusPill(status: model.status)
+                if model.status == .online || model.status == .demo {
+                    ElementPill(powerOn: model.powerOn, elementOn: model.isHeating, duty: model.pidOutput)
+                }
                 if model.doorOpen {
                     Label("Door open", systemImage: "door.left.hand.open")
                         .font(.subheadline.weight(.semibold))
@@ -76,6 +79,38 @@ private struct StatusStrip: View {
             }
         }
         return "Heater shut off: \(names.joined(separator: ", ")). Turn the smoker off and on to reset."
+    }
+}
+
+private struct ElementPill: View {
+    let powerOn: Bool
+    let elementOn: Bool
+    let duty: Double?
+
+    private var dutySuffix: String {
+        guard powerOn, let duty else { return "" }
+        return " · \(Int((duty * 100).rounded()))%"
+    }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: elementOn ? "flame.fill" : (powerOn ? "flame" : "power"))
+                .font(.caption.weight(.bold))
+            Text(elementOn ? "Element ON\(dutySuffix)" : (powerOn ? "Idle\(dutySuffix)" : "Off"))
+        }
+        .font(.subheadline.weight(.semibold))
+        .monospacedDigit()
+        .foregroundStyle(elementOn ? .white : .secondary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background {
+            if elementOn {
+                Capsule().fill(Theme.ember)
+            } else {
+                Capsule().fill(.thinMaterial)
+            }
+        }
+        .accessibilityLabel(elementOn ? "Heating element on" : (powerOn ? "Heating element idle" : "Smoker off"))
     }
 }
 
@@ -137,8 +172,6 @@ private struct TemperatureCard: View {
                     Text(model.powerOn || pending != nil ? (shownTarget?.degrees ?? "--") : "Off")
                         .font(.system(size: 84, weight: .bold, design: .rounded))
                         .monospacedDigit()
-                        .contentTransition(.numericText(value: shownTarget ?? 0))
-                        .animation(.snappy, value: shownTarget)
                         .foregroundStyle(pending == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Theme.ember))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -369,40 +402,85 @@ private struct CookTimerCard: View {
 
 private struct SmokeTrayCard: View {
     @Environment(CookConfig.self) private var config
+    @Environment(SmokerModel.self) private var model
     @Environment(AlarmEngine.self) private var alarms
+
+    private var activeWindowS: Int {
+        model.pidWindowS ?? Int(config.pid.windowS.rounded())
+    }
+
+    private var isSmokeMode: Bool { activeWindowS >= 240 }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 15)) { context in
             let remaining = config.smokeTrayRefilledAt.map {
                 $0.addingTimeInterval(config.alarms.smokeTrayMinutes * 60).timeIntervalSince(context.date)
             }
-            HStack(spacing: 14) {
-                Image(systemName: "smoke.fill")
-                    .font(.title2)
-                    .foregroundStyle((remaining ?? 1) <= 0 ? Color.orange : .secondary)
-                    .frame(width: 44, height: 44)
-                    .background(Color(.tertiarySystemFill), in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Wood chips").font(.headline)
-                    Group {
-                        if let remaining {
-                            Text(remaining <= 0 ? "Refill now" : "Refill in \(formatDuration(remaining))")
-                                .foregroundStyle(remaining <= 0 ? Color.orange : .secondary)
-                        } else {
-                            Text("Timer not started").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    Image(systemName: model.isHeating ? "flame.fill" : "smoke.fill")
+                        .font(.title2)
+                        .foregroundStyle(model.isHeating || (remaining ?? 1) <= 0 ? Color.orange : .secondary)
+                        .frame(width: 44, height: 44)
+                        .background(
+                            model.isHeating ? Color.orange.opacity(0.18) : Color(.tertiarySystemFill),
+                            in: Circle()
+                        )
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Wood chips").font(.headline)
+                        Text(elementLine)
+                            .font(.subheadline.weight(model.isHeating ? .semibold : .regular))
+                            .foregroundStyle(model.isHeating ? Color.orange : .secondary)
+                        Group {
+                            if let remaining {
+                                Text(remaining <= 0 ? "Refill now" : "Refill in \(formatDuration(remaining))")
+                                    .foregroundStyle(remaining <= 0 ? Color.orange : .secondary)
+                            } else {
+                                Text("Refill timer not started").foregroundStyle(.secondary)
+                            }
                         }
+                        .font(.caption)
                     }
-                    .font(.subheadline)
+                    Spacer()
+                    Button(config.smokeTrayRefilledAt == nil ? "Start" : "Refilled") {
+                        alarms.refilledSmokeTray()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .buttonBorderShape(.capsule)
                 }
-                Spacer()
-                Button(config.smokeTrayRefilledAt == nil ? "Start" : "Refilled") {
-                    alarms.refilledSmokeTray()
+
+                Divider()
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Pulse length").font(.subheadline.weight(.medium))
+                        Text(isSmokeMode ? "Longer ON pulses (5 min) for chips" : "Tight hold (2 min window)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Picker("Pulse length", selection: Binding(
+                        get: { isSmokeMode },
+                        set: { smoke in
+                            config.pid.windowS = smoke ? 300 : 120
+                            model.perform(.setPID(config.pid))
+                        }
+                    )) {
+                        Text("Tight").tag(false)
+                        Text("Smoke").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 160)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
             }
         }
         .card()
+    }
+
+    private var elementLine: String {
+        if !model.powerOn { return "Smoker off" }
+        if model.isHeating { return "Element ON — heating chips" }
+        return "Element idle — waiting for next pulse"
     }
 }
 

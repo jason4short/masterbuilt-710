@@ -16,6 +16,8 @@ final class SmokerModel {
     /// report them (MQTT, demo) or hasn't yet.
     private(set) var smokerProbeTargets: [Int: Double]?
     private(set) var pidOutput: Double?
+    /// Active PID time-proportioning window in seconds reported by the smoker.
+    private(set) var pidWindowS: Int?
     /// Probe calibration by jack; nil until the smoker reports it (older firmware never does).
     private(set) var probeCal: [Int: ProbeCalibration]?
     private(set) var rssi: Int?
@@ -115,6 +117,11 @@ final class SmokerModel {
         Task { try? await service?.send(.setProbeTargets(targets)) }
     }
 
+    /// Triggers an immediate poll or MQTT link check (called when returning to foreground).
+    func refresh() {
+        service?.refresh()
+    }
+
     /// Sends a command and waits for the smoker to acknowledge it.
     func send(_ command: SmokerCommand) async throws {
         guard let service else { throw CommandError.notConnected }
@@ -186,6 +193,7 @@ final class SmokerModel {
         probes = [:]
         smokerProbeTargets = nil
         pidOutput = nil
+        pidWindowS = nil
         probeCal = nil
         rssi = nil
         faults = []
@@ -230,6 +238,7 @@ final class SmokerModel {
         case .probeTargets(let targets):
             if smokerProbeTargets.map({ Self.sameTargets(targets, $0) }) != true { smokerProbeTargets = targets }
         case .pidOutput(let out): pidOutput = out
+        case .pidWindow(let w): pidWindowS = w
         case .rssi(let value): rssi = value
         case .faults(let list): faults = list
         case .probeCal(let cal): if cal != probeCal { probeCal = cal }
@@ -244,7 +253,7 @@ final class SmokerModel {
     private func recordSample(at time: Date) {
         guard let chamberF else { return }
         if let last = history.last, time.timeIntervalSince(last.time) < Self.sampleSpacing { return }
-        history.append(Sample(time: time, temp: chamberF, target: powerOn ? targetF : nil, output: pidOutput))
+        history.append(Sample(time: time, temp: chamberF, target: powerOn ? targetF : nil, output: pidOutput, relayOn: relayOn))
         if history.count > Self.maxSamples { history.removeFirst(history.count - Self.maxSamples) }
     }
 

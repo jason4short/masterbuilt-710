@@ -40,8 +40,19 @@ struct TempChartCard: View {
                     .frame(maxWidth: .infinity, minHeight: 200)
             } else {
                 let minTemp = samples.map(\.temp).min() ?? 0
+                let maxTemp = samples.map(\.temp).max() ?? (minTemp + 10)
+                let bandTop = minTemp + max(1.0, (maxTemp - minTemp) * 0.12)
+                let hasRelay = samples.contains { $0.relayOn == true }
                 Chart {
                     ForEach(samples) { sample in
+                        if hasRelay {
+                            AreaMark(x: .value("Time", sample.time),
+                                     yStart: .value("Base", minTemp),
+                                     yEnd: .value("Element", sample.relayOn == true ? bandTop : minTemp),
+                                     series: .value("Series", "Element"))
+                                .foregroundStyle(Color.red.opacity(0.28))
+                                .interpolationMethod(.stepEnd)
+                        }
                         AreaMark(x: .value("Time", sample.time),
                                  yStart: .value("Base", minTemp),
                                  yEnd: .value("°F", sample.temp))
@@ -67,6 +78,14 @@ struct TempChartCard: View {
                 HStack(spacing: 16) {
                     legend(color: .orange, dashed: false, "Oven")
                     legend(color: .secondary, dashed: true, "Target")
+                    if hasRelay {
+                        HStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(Color.red.opacity(0.35))
+                                .frame(width: 14, height: 8)
+                            Text("Element on").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 }
 
             }

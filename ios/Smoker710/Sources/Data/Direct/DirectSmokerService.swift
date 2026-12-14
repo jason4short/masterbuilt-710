@@ -70,6 +70,10 @@ final class DirectSmokerService: SmokerService {
         session.invalidateAndCancel()
     }
 
+    func refresh() {
+        Task { [weak self] in _ = await self?.fetchStatus() }
+    }
+
     func send(_ command: SmokerCommand) async throws {
         let body: [String: Any]
         var path = "api/control"
@@ -84,10 +88,18 @@ final class DirectSmokerService: SmokerService {
         case .setPower(let on):
             body = ["power_on": on]
         case .setPID(let pid):
-            // The firmware's window and minimum pulse are fixed; only gains travel.
             path = "api/pid"
             let id = String(UUID().uuidString.prefix(8)).lowercased()
-            body = ["id": id, "value": ["mode": "pid", "kp": pid.kp, "ki": pid.ki, "kd": pid.kd]]
+            body = [
+                "id": id,
+                "value": [
+                    "mode": "pid",
+                    "kp": pid.kp,
+                    "ki": pid.ki,
+                    "kd": pid.kd,
+                    "window_s": Int(pid.windowS.rounded()),
+                ],
+            ]
         case .openDoor:
             return
         case .setProbeCal(let probe, let cal):
@@ -157,6 +169,7 @@ final class DirectSmokerService: SmokerService {
             let duty: Double
             let faults: [String]
             let rssi: Int?
+            let window_s: Int?
         }
     }
 
@@ -196,6 +209,7 @@ final class DirectSmokerService: SmokerService {
             sink(.pidOutput(heater.duty), now)
             sink(.faults(heater.faults), now)
             if let rssi = heater.rssi { sink(.rssi(rssi), now) }
+            if let windowS = heater.window_s { sink(.pidWindow(windowS), now) }
         }
         return true
     }

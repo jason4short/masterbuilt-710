@@ -3,6 +3,7 @@ import UserNotifications
 
 @main
 struct Smoker710App: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var config: CookConfig
     @State private var model: SmokerModel
     @State private var alarms: AlarmEngine
@@ -25,6 +26,9 @@ struct Smoker710App: App {
                 .environment(model)
                 .environment(alarms)
                 .tint(.orange)
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .active { model.refresh() }
+                }
                 .onChange(of: config.foods) { model.syncProbeTargets(config.foods) }
                 .onChange(of: model.poweredOnAt) { config.cookTimer.start() }
                 .onChange(of: model.smokerProbeTargets) {
