@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var provisioner = BLEProvisioner()
     @State private var brokerProvisioner = BLEProvisioner()
     @State private var haDiscovery = HomeAssistantDiscovery()
+    @State private var calibrating = false
 
     var body: some View {
         @Bindable var config = config
@@ -176,6 +177,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button("Calibrate Probes") { calibrating = true }
+                } header: {
+                    Text("Probes")
+                } footer: {
+                    Text("Correct the food probes against a trusted thermometer.")
+                }
+
+                Section {
                     if config.connectionMode == .demo {
                         Picker("Controller", selection: $config.pid.mode) {
                             Text("PID").tag(ControllerMode.pid)
@@ -250,6 +259,9 @@ struct SettingsView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Settings")
+            .sheet(isPresented: $calibrating) {
+                CalibrateProbeSheet(number: model.probes.keys.min() ?? 1).presentationDetents([.large])
+            }
             .onChange(of: config.connectionMode) { model.connect(config: config) }
             .onChange(of: config.alarms) { alarms.rescheduleSmokeTray() }
             .onChange(of: config.broker.port) { _, port in
