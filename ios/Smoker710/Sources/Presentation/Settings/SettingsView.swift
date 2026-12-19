@@ -260,7 +260,7 @@ struct SettingsView: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Settings")
             .sheet(isPresented: $calibrating) {
-                CalibrateProbeSheet(number: model.probes.keys.min() ?? 1).presentationDetents([.large])
+                CalibrateProbeSheet().presentationDetents([.large])
             }
             .onChange(of: config.connectionMode) { model.connect(config: config) }
             .onChange(of: config.alarms) { alarms.rescheduleSmokeTray() }

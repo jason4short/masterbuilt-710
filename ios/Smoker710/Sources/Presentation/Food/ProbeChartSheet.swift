@@ -38,7 +38,7 @@ struct ProbeChartSheet: View {
                 }
             }
             .sheet(isPresented: $calibrating) {
-                CalibrateProbeSheet(number: number).presentationDetents([.large])
+                CalibrateProbeSheet().presentationDetents([.large])
             }
         }
     }
