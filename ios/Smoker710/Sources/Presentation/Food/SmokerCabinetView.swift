@@ -99,7 +99,6 @@ private struct FoodTile: View {
                             Text(reading.temp?.degrees ?? "--")
                                 .font(.system(readings.count > 1 ? .title3 : .title, design: .rounded, weight: .bold))
                                 .monospacedDigit()
-                                .contentTransition(.numericText(value: reading.temp ?? 0))
                                 .foregroundStyle(reading.probe.doneFired ? Color.green : .primary)
                             Text("/\(reading.probe.targetF.degrees)")
                                 .font(.caption)

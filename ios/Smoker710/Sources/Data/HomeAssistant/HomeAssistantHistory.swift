@@ -10,6 +10,8 @@ struct HomeAssistantHistory {
     struct Result {
         var samples: [Sample] = []
         var probes: [Int: [ProbeSample]] = [:]
+        /// When the smoker last went from off to on, if that's inside the lookback.
+        var poweredOnAt: Date?
     }
 
     private enum Entity {
@@ -44,6 +46,7 @@ struct HomeAssistantHistory {
         let setpoint = series[Entity.setpoint] ?? []
         let duty = series[Entity.duty] ?? []
         var result = Result()
+        if lastOff != nil { result.poweredOnAt = start }
         for change in thinned(series[Entity.chamber] ?? [], from: start, spacing: spacing) {
             guard let temp = change.number else { continue }
             result.samples.append(Sample(

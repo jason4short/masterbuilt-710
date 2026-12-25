@@ -31,6 +31,7 @@ final class SmokerModel {
     private(set) var commandIssue: String?
     /// Outcome of the last Home Assistant history load, for Settings.
     private(set) var historyStatus: String?
+    private static let homeAssistantLocal = "homeassistant.local"
     /// When the smoker last went from off to on while connected (not on first report after connecting).
     private(set) var poweredOnAt: Date?
 
@@ -67,7 +68,7 @@ final class SmokerModel {
             historyStatus = nil
         } else if let source = config.homeAssistantHistory {
             historyStatus = "Loading…"
-            backfillTask = Task { await backfill(from: source) }
+            backfillTask = Task { await backfill(from: source, config: config) }
         } else {
             historyStatus = "Not set up: add a Home Assistant token."
         }
@@ -78,9 +79,23 @@ final class SmokerModel {
 
     /// Puts the current cook's earlier readings from Home Assistant in front of the
     /// live ones, so the chart covers the whole run.
-    private func backfill(from source: HomeAssistantHistory) async {
+    /// If the saved address stops answering (the network was renumbered), tries
+    /// `homeassistant.local` and saves it when that works.
+    private func backfill(from source: HomeAssistantHistory, config: CookConfig) async {
         do {
-            let past = try await source.loadCurrentCook(spacing: Self.sampleSpacing)
+            let past: HomeAssistantHistory.Result
+            do {
+                past = try await source.loadCurrentCook(spacing: Self.sampleSpacing)
+            } catch where !Task.isCancelled && source.baseURL.host() != Self.homeAssistantLocal {
+                var parts = URLComponents(url: source.baseURL, resolvingAgainstBaseURL: false)
+                parts?.host = Self.homeAssistantLocal
+                guard let url = parts?.url else { throw error }
+                historyStatus = "Trying \(Self.homeAssistantLocal)…"
+                let fallback = HomeAssistantHistory(baseURL: url, token: source.token)
+                guard let found = try? await fallback.loadCurrentCook(spacing: Self.sampleSpacing) else { throw error }
+                past = found
+                config.homeAssistantURL = url.absoluteString
+            }
             guard !Task.isCancelled else { return }
             if let first = past.samples.first {
                 historyStatus = "Loaded \(past.samples.count) readings from "
@@ -88,6 +103,7 @@ final class SmokerModel {
             } else {
                 historyStatus = "Nothing to load: the smoker isn't on."
             }
+            if let on = past.poweredOnAt, on > (poweredOnAt ?? .distantPast) { poweredOnAt = on }
             let liveStart = history.first?.time ?? .distantFuture
             history = Array((past.samples.filter { $0.time < liveStart } + history).suffix(Self.maxSamples))
             for (n, samples) in past.probes {
@@ -126,6 +142,27 @@ final class SmokerModel {
     func send(_ command: SmokerCommand) async throws {
         guard let service else { throw CommandError.notConnected }
         try await service.send(command)
+    }
+
+    /// Turns the smoker on or off and returns once its own telemetry agrees, resending if a
+    /// command is lost. Returns false if it still hasn't changed after about 30 s.
+    func setPowerConfirmed(_ on: Bool) async -> Bool {
+        for attempt in 0..<4 {
+            if attempt > 0 || powerOn != on {
+                do {
+                    try await send(.setPower(on))
+                } catch {
+                    show(issue: error.localizedDescription)
+                }
+            }
+            // Poll for the smoker's state rather than trusting the ack.
+            for tick in 0..<16 {
+                if powerOn == on { return true }
+                if tick % 4 == 0 { refresh() }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+        return powerOn == on
     }
 
     /// Sets the target temperature, powering the smoker on first if it is off.

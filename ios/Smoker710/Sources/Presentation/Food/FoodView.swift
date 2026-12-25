@@ -10,8 +10,6 @@ struct FoodView: View {
                 VStack(spacing: 20) {
                     SmokerCabinetView(onAddFood: { editing = newFood(rack: $0) },
                                       onEditFood: { editing = $0 })
-
-                    ProbesCard()
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
@@ -55,47 +53,6 @@ struct FoodView: View {
 
     private func remove(_ food: FoodItem) {
         config.foods.removeAll { $0.id == food.id }
-    }
-}
-
-private struct ProbesCard: View {
-    @Environment(SmokerModel.self) private var model
-    @Environment(CookConfig.self) private var config
-    @State private var charting: ChartedProbe?
-
-    private struct ChartedProbe: Identifiable { let id: Int }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Probes").font(.title3.weight(.bold))
-            HStack(spacing: 10) {
-                ForEach(1...4, id: \.self) { number in
-                    let food = config.foods.first { $0.probes.contains { $0.number == number } }
-                    let spot = food?.probes.first { $0.number == number }
-                    VStack(spacing: 4) {
-                        Text("P\(number)").eyebrow()
-                        Text(model.probes[number]?.degrees ?? "--")
-                            .font(.system(.title3, design: .rounded, weight: .bold))
-                            .monospacedDigit()
-                        Text(food.map { "\($0.type.emoji) \(spot?.spot ?? "")" } ?? "–")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .onTapGesture { charting = ChartedProbe(id: number) }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("Shows this probe's temperature chart")
-                    .accessibilityLabel("Probe \(number): \(model.probes[number]?.degrees ?? "not reading")\(food.map { ", in \($0.title) \(spot?.spot ?? "")" } ?? "")")
-                }
-            }
-        }
-        .card()
-        .sheet(item: $charting) { ProbeChartSheet(number: $0.id).presentationDetents([.medium, .large]) }
     }
 }
 

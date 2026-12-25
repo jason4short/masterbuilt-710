@@ -245,6 +245,8 @@ func formatDuration(_ seconds: TimeInterval) -> String {
 struct CookTimer: Codable, Equatable {
     var startedAt: Date?
     var accumulated: TimeInterval = 0
+    /// The smoker power-on this timer was started for, so each cold start resets it once.
+    var powerOnAt: Date?
 
     var isRunning: Bool { startedAt != nil }
 
@@ -262,6 +264,13 @@ struct CookTimer: Codable, Equatable {
     }
 
     mutating func reset() { self = CookTimer() }
+
+    /// A cold start: restart from zero at the moment the smoker powered on, unless this
+    /// power-on (within a minute) already did, so a reconnect doesn't wipe a stop or reset.
+    mutating func restart(forPowerOnAt on: Date) {
+        if let powerOnAt, abs(powerOnAt.timeIntervalSince(on)) < 60 { return }
+        self = CookTimer(startedAt: on, accumulated: 0, powerOnAt: on)
+    }
 }
 
 /// "1:05:09" or "5:09"

@@ -125,7 +125,6 @@ struct CalibrateProbeSheet: View {
             Text(shownF.map { $0.formatted(.number.precision(.fractionLength(1))) + "°F" } ?? "Not plugged in")
                 .font(.system(size: 48, weight: .bold, design: .rounded))
                 .monospacedDigit()
-                .contentTransition(.numericText())
             if model.probes[number] != nil {
                 Label(isSteady(number) ? "Steady" : "Still changing, wait", systemImage: isSteady(number) ? "checkmark.circle.fill" : "hourglass")
                     .font(.footnote)

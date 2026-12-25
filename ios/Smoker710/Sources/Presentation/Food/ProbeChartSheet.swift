@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 /// One probe's temperature over the cook, against its done temperature, with the
-/// oven faintly behind for context. Opened by tapping a probe on the Food tab.
+/// oven faintly behind for context. Opened by tapping a probe on the main screen.
 struct ProbeChartSheet: View {
     @Environment(SmokerModel.self) private var model
     @Environment(CookConfig.self) private var config
@@ -83,7 +83,7 @@ struct ProbeChartSheet: View {
                 }
                 ForEach(probeSamples, id: \.time) { sample in
                     AreaMark(x: .value("Time", sample.time),
-                             yStart: .value("Base", probeSamples.map(\.temp).min() ?? 0),
+                             yStart: .value("Base", ProbesCard.activeAboveF),
                              yEnd: .value("°F", sample.temp))
                         .foregroundStyle(LinearGradient(colors: [Theme.doneness(fraction(sample.temp)).opacity(0.3), .clear],
                                                         startPoint: .top, endPoint: .bottom))
@@ -101,7 +101,9 @@ struct ProbeChartSheet: View {
                         }
                 }
             }
-            .chartYScale(domain: .automatic(includesZero: false))
+            .chartYScale(domain: ProbesCard.domain(targets: probe.map { [$0.targetF] } ?? [],
+                                                   values: probeSamples.map(\.temp).filter { $0 > ProbesCard.activeAboveF }))
+            .chartPlotStyle { $0.clipped() }
             .chartLegend(.hidden)
             .frame(height: 280)
 

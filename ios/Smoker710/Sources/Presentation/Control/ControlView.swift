@@ -10,6 +10,7 @@ struct ControlView: View {
                 VStack(spacing: 20) {
                     StatusStrip()
                     TemperatureCard(editingPreset: $editingPreset)
+                    ProbesCard()
                     CookTimerCard()
                     TempChartCard()
                     if config.alarms.smokeTrayEnabled { SmokeTrayCard() }
@@ -38,7 +39,7 @@ private struct StatusStrip: View {
             HStack(spacing: 8) {
                 StatusPill(status: model.status)
                 if model.status == .online || model.status == .demo {
-                    ElementPill(powerOn: model.powerOn, elementOn: model.isHeating, duty: model.pidOutput)
+                    ElementPill(powerOn: model.powerOn, elementOn: model.isHeating)
                 }
                 if model.doorOpen {
                     Label("Door open", systemImage: "door.left.hand.open")
@@ -85,18 +86,12 @@ private struct StatusStrip: View {
 private struct ElementPill: View {
     let powerOn: Bool
     let elementOn: Bool
-    let duty: Double?
-
-    private var dutySuffix: String {
-        guard powerOn, let duty else { return "" }
-        return " · \(Int((duty * 100).rounded()))%"
-    }
 
     var body: some View {
         HStack(spacing: 5) {
             Image(systemName: elementOn ? "flame.fill" : (powerOn ? "flame" : "power"))
                 .font(.caption.weight(.bold))
-            Text(elementOn ? "Element ON\(dutySuffix)" : (powerOn ? "Idle\(dutySuffix)" : "Off"))
+            Text(elementOn ? "Element ON" : (powerOn ? "Idle" : "Off"))
         }
         .font(.subheadline.weight(.semibold))
         .monospacedDigit()
@@ -116,22 +111,50 @@ private struct ElementPill: View {
 
 private struct PowerButton: View {
     @Environment(SmokerModel.self) private var model
+    @State private var confirmingOff = false
+    /// The power state we're waiting for the smoker to report; nil when idle.
+    @State private var switchingTo: Bool?
 
     var body: some View {
         Button {
-            model.perform(.setPower(!model.powerOn))
+            if model.powerOn { confirmingOff = true } else { setPower(true) }
         } label: {
-            Image(systemName: "power")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background {
-                    if model.powerOn { Circle().fill(Theme.ember) } else { Circle().fill(Color.gray.opacity(0.5)) }
+            ZStack {
+                if switchingTo != nil {
+                    ProgressView().tint(.white)
+                } else {
+                    Image(systemName: "power")
+                        .font(.title3.weight(.bold))
+                        .foregroundStyle(.white)
                 }
-                .shadow(color: model.powerOn ? .orange.opacity(0.5) : .clear, radius: 8)
+            }
+            .frame(width: 44, height: 44)
+            .background {
+                if model.powerOn { Circle().fill(Theme.ember) } else { Circle().fill(Color.gray.opacity(0.5)) }
+            }
+            .shadow(color: model.powerOn ? .orange.opacity(0.5) : .clear, radius: 8)
         }
+        .disabled(switchingTo != nil)
         .sensoryFeedback(.impact, trigger: model.powerOn)
-        .accessibilityLabel(model.powerOn ? "Turn smoker off" : "Turn smoker on")
+        .accessibilityLabel(switchingTo == false ? "Turning smoker off" : switchingTo == true ? "Turning smoker on"
+                            : model.powerOn ? "Turn smoker off" : "Turn smoker on")
+        .alert("Turn off the smoker?", isPresented: $confirmingOff) {
+            Button("Turn Off", role: .destructive) { setPower(false) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The heating element stops and the cook ends.")
+        }
+    }
+
+    private func setPower(_ on: Bool) {
+        switchingTo = on
+        Task {
+            let confirmed = await model.setPowerConfirmed(on)
+            switchingTo = nil
+            if !confirmed {
+                model.show(issue: on ? "The smoker didn't confirm it turned on." : "The smoker didn't confirm it turned off. Check it and turn it off at the panel.")
+            }
+        }
     }
 }
 

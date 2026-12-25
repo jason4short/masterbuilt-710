@@ -30,7 +30,9 @@ struct Smoker710App: App {
                     if phase == .active { model.refresh() }
                 }
                 .onChange(of: config.foods) { model.syncProbeTargets(config.foods) }
-                .onChange(of: model.poweredOnAt) { config.cookTimer.start() }
+                .onChange(of: model.poweredOnAt) { _, on in
+                    if let on { config.cookTimer.restart(forPowerOnAt: on) }
+                }
                 .onChange(of: model.smokerProbeTargets) {
                     if let held = model.smokerProbeTargets { config.adoptSmokerProbeTargets(held) }
                 }
